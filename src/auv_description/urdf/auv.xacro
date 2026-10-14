@@ -1,0 +1,123 @@
+<?xml version="1.0"?>
+<robot name="auv" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ================= 属性定义 ================= -->
+  <!-- 主体尺寸 (米) -->
+  <xacro:property name="body_length" value="0.4245"/>
+  <xacro:property name="body_width"  value="0.13"/>
+  <xacro:property name="body_height" value="0.2615"/>
+  <xacro:property name="collision_radius" value="0.12"/>
+  
+  <!-- 真实质量与惯量 (来自 SolidWorks 质量属性 ROS_COORD) -->
+  <xacro:property name="body_mass" value="12.0"/>
+  <xacro:property name="body_ixx"  value="0.099"/>
+  <xacro:property name="body_ixy"  value="-0.002"/>
+  <xacro:property name="body_ixz"  value="0.005"/>
+  <xacro:property name="body_iyy"  value="0.260"/>
+  <xacro:property name="body_iyz"  value="-0.001"/>
+  <xacro:property name="body_izz"  value="0.319"/>
+
+  <!-- ================= 基础主体 (base_link) ================= -->
+  <link name="base_link">
+    <!-- 视觉模型 (使用你的简化 STL) -->
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="package://auv_description/meshes/AUV_visual_100k.STL" scale="1 1 1"/>
+      </geometry>
+    </visual>
+
+    <!-- 碰撞模型：横放单圆柱，轴向沿 X -->
+    <collision name="body_cylinder">
+      <origin xyz="0 0 0" rpy="0 1.5708 0"/>
+      <geometry>
+        <cylinder radius="${collision_radius}" length="${body_length}"/>
+      </geometry>
+    </collision>
+
+    <!-- 惯量模型 (重心刚好在原点，保持 SolidWorks 导出值不变) -->
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="${body_mass}"/>
+      <inertia ixx="${body_ixx}" ixy="${body_ixy}" ixz="${body_ixz}" 
+               iyy="${body_iyy}" iyz="${body_iyz}" 
+               izz="${body_izz}"/>
+    </inertial>
+  </link>
+
+  <!-- ================= 推进器 Xacro 宏 (依据参数表更新) ================= -->
+  <!-- 参数：name(名字), xyz(坐标), axis(推力方向), role(用途/位置) -->
+  <xacro:macro name="thruster" params="name xyz axis role visual_rpy">
+    <link name="${name}">
+      <!-- 视觉和碰撞：根据表格更新为导流罩尺寸 (直径77mm, 长94mm) -->
+      <visual>
+        <origin xyz="0 0 0" rpy="${visual_rpy}"/>
+        <geometry>
+          <cylinder radius="0.0385" length="0.094"/>
+        </geometry>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${visual_rpy}"/>
+        <geometry>
+          <cylinder radius="0.0385" length="0.094"/>
+        </geometry>
+      </collision>
+      
+      <!-- 推进器质量及惯量更新 (重量 190g) -->
+      <inertial>
+        <mass value="0.19"/>
+        <inertia ixx="0.00021" ixy="0" ixz="0" iyy="0.00021" iyz="0" izz="0.00014"/>
+      </inertial>
+    </link>
+
+    <!-- 固定关节：连接主体和推进器 -->
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}"/>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- 用于 Gazebo 的推力插件 (UUV Simulator 格式) -->
+    <gazebo>
+      <plugin name="${name}_thruster" filename="libuuv_thruster_ros_plugin.so">
+        <linkName>${name}</linkName>
+        <jointName>${name}_joint</jointName>
+        <thruster>
+          <axis>${axis}</axis>
+          <!-- 根据表格 24.2V 最大推力 3.13Kg (约 30.7N) 更新，反向略低 -->
+          <thrust_curve>-1.0 -28.0</thrust_curve>
+          <thrust_curve>0.0 0.0</thrust_curve>
+          <thrust_curve>1.0 30.7</thrust_curve>
+          <max_thrust>30.7</max_thrust>
+        </thruster>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- ================= 实例化 8 个推进器 (基于 thrusters.yaml 坐标与朝向) ================= -->
+  
+  <!-- ================= 前部倾斜推进器 (45度) ================= -->
+  <!-- 1. 左前倾斜 -->
+  <xacro:thruster name="thruster_1" xyz="0.18 0.13 0.01" axis="0.707 0.707 0" role="horizontal" visual_rpy="0 1.5708 0.785"/>
+  <!-- 2. 右前倾斜 -->
+  <xacro:thruster name="thruster_2" xyz="0.18 -0.13 0.01" axis="0.707 -0.707 0" role="horizontal" visual_rpy="0 1.5708 -0.785"/>
+  
+  <!-- ================= 中部垂直推进器 ================= -->
+  <!-- 3. 左中垂直 -->
+  <xacro:thruster name="thruster_3" xyz="0.08 0.12 0" axis="0 0 1" role="vertical" visual_rpy="0 0 0"/>
+  <!-- 4. 右中垂直 -->
+  <xacro:thruster name="thruster_4" xyz="0.08 -0.12 0" axis="0 0 1" role="vertical" visual_rpy="0 0 0"/>
+  
+  <!-- ================= 后部垂直推进器 ================= -->
+  <!-- 5. 左后垂直 -->
+  <xacro:thruster name="thruster_5" xyz="-0.13 0.12 0" axis="0 0 1" role="vertical" visual_rpy="0 0 0"/>
+  <!-- 6. 右后垂直 -->
+  <xacro:thruster name="thruster_6" xyz="-0.13 -0.12 0" axis="0 0 1" role="vertical" visual_rpy="0 0 0"/>
+  
+  <!-- ================= 后部倾斜推进器 (45度) ================= -->
+  <!-- 7. 左后倾斜 -->
+  <xacro:thruster name="thruster_7" xyz="-0.22 0.13 0.01" axis="-0.707 0.707 0" role="horizontal" visual_rpy="0 1.5708 2.3562"/>
+  <!-- 8. 右后倾斜 -->
+  <xacro:thruster name="thruster_8" xyz="-0.22 -0.13 0.01" axis="-0.707 -0.707 0" role="horizontal" visual_rpy="0 1.5708 -2.3562"/>
+
+</robot>

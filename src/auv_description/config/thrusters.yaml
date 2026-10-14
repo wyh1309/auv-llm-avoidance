@@ -1,0 +1,43 @@
+thrusters:
+  # ================= 前部倾斜推进器 (45度) =================
+  - name: thruster_1
+    xyz: [0.18, 0.13, 0.01]     # 左前
+    axis: [0.707, 0.707, 0]     # 正推力朝左前方
+    role: horizontal
+
+  - name: thruster_2
+    xyz: [0.18, -0.13, 0.01]    # 右前
+    axis: [0.707, -0.707, 0]    # 正推力朝右前方
+    role: horizontal
+
+  # ================= 中部垂直推进器 =================
+  - name: thruster_3
+    xyz: [0.08, 0.12, 0]        # 左中
+    axis: [0, 0, 1]             # 正推力向上
+    role: vertical
+
+  - name: thruster_4
+    xyz: [0.08, -0.12, 0]       # 右中
+    axis: [0, 0, 1]             # 正推力向上
+    role: vertical
+
+  - name: thruster_5
+    xyz: [-0.13, 0.12, 0]       # 左后部垂直
+    axis: [0, 0, 1]             # 正推力向上
+    role: vertical
+
+  - name: thruster_6
+    xyz: [-0.13, -0.12, 0]      # 右后部垂直
+    axis: [0, 0, 1]             # 正推力向上
+    role: vertical
+
+  # ================= 后部倾斜推进器 (45度) =================
+  - name: thruster_7
+    xyz: [-0.22, 0.13, 0.01]    # 左后
+    axis: [-0.707, 0.707, 0]    # 正推力朝左后方
+    role: horizontal
+
+  - name: thruster_8
+    xyz: [-0.22, -0.13, 0.01]   # 右后
+    axis: [-0.707, -0.707, 0]   # 正推力朝右后方
+    role: horizontal
