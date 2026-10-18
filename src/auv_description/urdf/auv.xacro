@@ -8,14 +8,15 @@
   <xacro:property name="body_height" value="0.2615"/>
   <xacro:property name="collision_radius" value="0.12"/>
   
-  <!-- 真实质量与惯量 (来自 SolidWorks 质量属性 ROS_COORD) -->
-  <xacro:property name="body_mass" value="12.0"/>
-  <xacro:property name="body_ixx"  value="0.099"/>
+  <!-- 主体质量与惯量 (方案 B：整机参数扣除推进器叠加量) -->
+  <!-- 12.00 kg total = 10.47 kg base + 0.01 kg buoyancy link + 8 x 0.19 kg thrusters. -->
+  <xacro:property name="body_mass" value="10.47"/>
+  <xacro:property name="body_ixx"  value="0.0735"/>
   <xacro:property name="body_ixy"  value="-0.002"/>
   <xacro:property name="body_ixz"  value="0.005"/>
-  <xacro:property name="body_iyy"  value="0.260"/>
+  <xacro:property name="body_iyy"  value="0.2187"/>
   <xacro:property name="body_iyz"  value="-0.001"/>
-  <xacro:property name="body_izz"  value="0.319"/>
+  <xacro:property name="body_izz"  value="0.2545"/>
 
   <!-- ================= 基础主体 (base_link) ================= -->
   <link name="base_link">
@@ -35,7 +36,7 @@
       </geometry>
     </collision>
 
-    <!-- 惯量模型 (重心刚好在原点，保持 SolidWorks 导出值不变) -->
+    <!-- 惯量模型 (重心刚好在原点，采用方案 B 反算值) -->
     <inertial>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <mass value="${body_mass}"/>
@@ -44,6 +45,44 @@
                izz="${body_izz}"/>
     </inertial>
   </link>
+
+  <!--
+    独立浮力 link：只承载 Buoyancy 系统读取的排水几何，不含 visual，
+    因此不会在 Gazebo GUI 中显示，也不会改变 base_link 的障碍物碰撞体。
+    圆柱体积 = pi * 0.1^2 * 0.3896113006889597 = 0.01224 m^3。
+  -->
+  <link name="buoyancy_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- Small but physical mass avoids an ill-conditioned fixed-joint solve. -->
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0"
+               iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <collision name="buoyancy_volume_collision">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.1" length="0.3896113006889597"/>
+      </geometry>
+      <surface>
+        <contact>
+          <collide>false</collide>
+        </contact>
+      </surface>
+    </collision>
+  </link>
+
+  <!-- 固定浮心位置：buoyancy_link 原点位于 base_link 的 (0, 0, 0.02)。 -->
+  <joint name="joint_buoyancy" type="fixed">
+    <parent link="base_link"/>
+    <child link="buoyancy_link"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Keep the buoyancy link as a separate SDF link for Fortress Buoyancy. -->
+  <gazebo reference="joint_buoyancy">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
 
   <!-- ================= 推进器 Xacro 宏 (依据参数表更新) ================= -->
   <!-- 参数：name(名字), xyz(坐标), axis(推力方向), role(用途/位置) -->
@@ -77,21 +116,6 @@
       <origin xyz="${xyz}" rpy="0 0 0"/>
     </joint>
 
-    <!-- 用于 Gazebo 的推力插件 (UUV Simulator 格式) -->
-    <gazebo>
-      <plugin name="${name}_thruster" filename="libuuv_thruster_ros_plugin.so">
-        <linkName>${name}</linkName>
-        <jointName>${name}_joint</jointName>
-        <thruster>
-          <axis>${axis}</axis>
-          <!-- 根据表格 24.2V 最大推力 3.13Kg (约 30.7N) 更新，反向略低 -->
-          <thrust_curve>-1.0 -28.0</thrust_curve>
-          <thrust_curve>0.0 0.0</thrust_curve>
-          <thrust_curve>1.0 30.7</thrust_curve>
-          <max_thrust>30.7</max_thrust>
-        </thruster>
-      </plugin>
-    </gazebo>
   </xacro:macro>
 
   <!-- ================= 实例化 8 个推进器 (基于 thrusters.yaml 坐标与朝向) ================= -->
