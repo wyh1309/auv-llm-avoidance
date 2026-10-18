@@ -9,7 +9,12 @@
 - 已新增 `auv_description/config/gz_thruster_bridge.yaml`，将 8 路 ROS `std_msgs/msg/Float64` 推力桥接为 Gazebo `ignition.msgs.Double`，供调试观察。
 - 已在 `auv_control` 中新增 `thrust_to_wrench`。它订阅 8 路推力，按推进器位置和轴向计算 `F = axis * thrust`、`tau = r x F`，再根据 `/world/auv_empty/pose/info` 中的模型姿态转换为世界坐标。
 - `thrust_to_wrench` 直接使用 Ignition Transport 发布 `ignition.msgs.EntityWrench` 到 `/world/auv_empty/wrench/persistent`。本环境的 Humble `ros_gz_bridge` 不支持将 ROS `EntityWrench` 桥接成 Gazebo `EntityWrench`，因此 wrench 没有经过 ROS bridge。
-- Fortress persistent wrench 会持续作用；节点每次刷新前先对模型发布 `/world/auv_empty/wrench/clear`，避免重复累加。推力输入停止更新超过 0.5 秒后，节点清除施力。
+- Fortress persistent wrench 会持续作用，且**多条 persistent wrench 是累加而不是替换**（已实测：1 kg 零重力探针，发 1 条得 0.9997 m/s²，发 3 条得 2.6433 m/s²）。因此每条新 wrench 之前必须先清除。推力输入停止更新超过 0.5 秒后，节点清除施力。
+- **已修正的 bug：原先每个定时周期都「先 clear 再发 wrench」，实测只有约 1% 的指令力真正生效。** clear 和 wrench 走两个独立的 Ignition topic，没有跨 topic 顺序保证；clear 落在自己那条 wrench 之后就会把它抹掉，于是 50 Hz 的刷新等于每秒制造 50 次竞态。
+  - 现象：`/cmd_vel linear.x=0.1` 下稳态速度只有 0.049 m/s，而理论值是 0.572 m/s；轨迹后段完美符合纯惯性滑行（`1/v` 对 t 线性，R² = 0.99992）。
+  - 定位：杀掉 `thrust_to_wrench`，手工只发**一条** 4.94 N 的 persistent wrench 且不清除，稳态速度达到 0.5703 m/s（理论 0.5682 m/s），证实问题出在重复 clear。
+  - 修法两条：① 按**机体系**指令判断是否需要重发（世界系会被俯仰振荡每周期扰动，门限形同失效）；② clear 与 wrench 分到**两个**定时周期发，使二者不可能竞态，代价是每次变化有一个周期（20 ms）的零力。
+  - 另加姿态门限：机体指令不变但船体已转过约 5° 时也重发，限制缓存的世界系 wrench 的失配。
 - world 固定为 `auv_empty`，插件目标模型名默认为 `auv`。launch 的 `model_name` 参数可覆盖转换节点的目标模型名；若修改 world 文件名称，需同步修改转换节点中的 `world_name` 默认值和对应 topic。
 - Xacro 中 Classic 专用的 `libuuv_thruster_ros_plugin.so` 已移除。推力几何继续与 `thruster_allocator.cpp` 及 `config/thrusters.yaml` 对齐。
 
@@ -22,6 +27,26 @@
 - 实测 `/world/auv_empty/pose/info` 有 `Pose_V` 数据；在持续 `/cmd_vel` 输入期间，`/world/auv_empty/wrench/persistent` 收到 `entity.name = auv` 且 force 非零的 `EntityWrench`。
 - 已观察到模型 pose 变化。由于多次测试期间曾并行启动仿真，出现过重名模型，因此“单实例、单模型下的可控运动及停止后清除”仍需按下方流程做最终验收。
 - 本次启动的 launch、Gazebo 和 ROS 测试进程均已停止。
+
+### 重复 clear 竞态修正的实测数据（水下 world，水面航行）
+
+命令 `/cmd_vel linear.x=0.1`，对应纵向合力约 4.94 N，
+理论稳态速度 `sqrt(4.94 / 15.3) = 0.568 m/s`。
+
+| 阶段 | 稳态速度 | 30 s 位移 | wrench 发布数 |
+|---|---|---|---|
+| 修正前 | 0.0490 m/s | 0.68 m | 1138 |
+| 手工单条 wrench（定位用） | 0.5703 m/s | 16.54 m | 1 |
+| 修正后（走 `/cmd_vel`） | 0.5640 m/s | 15.80 m | 1 |
+
+修正后与理论值差约 1.3%。发布数从 1138 降到 1（clear 2 条），
+说明门限确实只在指令真正变化时才触发。
+
+停止回归检查：`/cmd_vel` 开 12 s 后停止，峰值 0.5733 m/s，
+末段降到 0.0566 m/s，确认超时清除未被两周期拆分破坏。
+
+水面航行期间 z 始终在 `[0.9809, 0.9966]`，
+即 ROV 一直待在水面平衡位，不需要定深控制器。
 
 ## 验收标准
 

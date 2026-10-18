@@ -1,5 +1,6 @@
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -123,6 +124,10 @@ private:
         entity.set_type(ignition::msgs::Entity::MODEL);
         clear_pub_.Publish(entity);
         wrench_cleared_ = true;
+        // The next command must republish even if it matches the last one,
+        // and any half-finished clear/wrench pair is abandoned.
+        wrench_published_ = false;
+        clear_pending_ = false;
       }
       return;
     }
@@ -131,19 +136,73 @@ private:
       return;
     }
 
-    ignition::msgs::EntityWrench msg;
-    msg.mutable_entity()->set_name(model_name_);
-    msg.mutable_entity()->set_type(ignition::msgs::Entity::MODEL);
+    const ignition::math::Vector3d body_f(
+      body_force_[0], body_force_[1], body_force_[2]);
+    const ignition::math::Vector3d body_t(
+      body_torque_[0], body_torque_[1], body_torque_[2]);
+
+    // ApplyLinkWrench ACCUMULATES successive persistent wrenches rather than
+    // replacing them, so every new wrench must be preceded by a clear. But
+    // clear and wrench travel on two separate Ignition topics with no
+    // cross-topic ordering guarantee, and a clear landing after its own
+    // wrench wipes it for that step. Measured: publishing both every timer
+    // cycle delivered only ~1% of the commanded force (0.049 m/s against a
+    // 0.570 m/s predicted terminal speed, while a single un-cleared wrench
+    // reaches 0.570 m/s). Hence two rules:
+    //   (a) gate on the BODY-frame command, which is rotation invariant --
+    //       an earlier world-frame gate was defeated by pitch oscillation
+    //       perturbing the rotated vector every cycle;
+    //   (b) send clear and wrench in SEPARATE timer cycles so they cannot
+    //       race, costing one cycle (20 ms) of zero force per change.
+    if (clear_pending_) {
+      send_wrench(body_f, body_t);
+      clear_pending_ = false;
+      return;
+    }
+    if (!needs_republish(body_f, body_t)) {
+      return;
+    }
+
+    // Clear now; the wrench itself goes out on the next cycle.
     ignition::msgs::Entity clear_entity;
     clear_entity.set_name(model_name_);
     clear_entity.set_type(ignition::msgs::Entity::MODEL);
     clear_pub_.Publish(clear_entity);
+    clear_pending_ = true;
+  }
+
+  // Republish when the body-frame command changes, or when the hull has
+  // rotated far enough that the cached world-frame wrench has gone stale.
+  bool needs_republish(
+    const ignition::math::Vector3d & body_f,
+    const ignition::math::Vector3d & body_t) const
+  {
+    if (!wrench_published_) {
+      return true;
+    }
+    if ((body_f - last_body_force_).Length() >= kWrenchEpsilon ||
+      (body_t - last_body_torque_).Length() >= kWrenchEpsilon)
+    {
+      return true;
+    }
+    // Angle between the current and last published orientation is
+    // 2*acos(|w|) of their relative quaternion.
+    const auto rel = last_orientation_.Inverse() * orientation_;
+    return std::abs(rel.W()) < kOrientationCosHalf;
+  }
+
+  void send_wrench(
+    const ignition::math::Vector3d & body_f,
+    const ignition::math::Vector3d & body_t)
+  {
+    const auto world_force = orientation_.RotateVector(body_f);
+    const auto world_torque = orientation_.RotateVector(body_t);
+
+    ignition::msgs::EntityWrench msg;
+    msg.mutable_entity()->set_name(model_name_);
+    msg.mutable_entity()->set_type(ignition::msgs::Entity::MODEL);
     auto * force = msg.mutable_wrench()->mutable_force();
     auto * torque = msg.mutable_wrench()->mutable_torque();
-    const auto world_force = orientation_.RotateVector(
-      ignition::math::Vector3d(body_force_[0], body_force_[1], body_force_[2]));
-    const auto world_torque = orientation_.RotateVector(
-      ignition::math::Vector3d(body_torque_[0], body_torque_[1], body_torque_[2]));
     force->set_x(world_force.X());
     force->set_y(world_force.Y());
     force->set_z(world_force.Z());
@@ -151,6 +210,11 @@ private:
     torque->set_y(world_torque.Y());
     torque->set_z(world_torque.Z());
     wrench_pub_.Publish(msg);
+
+    last_body_force_ = body_f;
+    last_body_torque_ = body_t;
+    last_orientation_ = orientation_;
+    wrench_published_ = true;
   }
 
   ignition::transport::Node gz_node_;
@@ -170,6 +234,17 @@ private:
   bool received_thrust_{false};
   bool have_pose_{false};
   bool wrench_cleared_{false};
+  // Republish when the body-frame command moves by this much (N or N*m).
+  static constexpr double kWrenchEpsilon{1e-3};
+  // cos(5 deg / 2): republish once the hull has rotated ~5 deg, bounding how
+  // stale the cached world-frame wrench may get.
+  static constexpr double kOrientationCosHalf{0.99904822};
+  ignition::math::Vector3d last_body_force_{};
+  ignition::math::Vector3d last_body_torque_{};
+  ignition::math::Quaterniond last_orientation_{};
+  bool wrench_published_{false};
+  // True between a clear and its wrench, which go out on separate cycles.
+  bool clear_pending_{false};
 };
 
 int main(int argc, char ** argv)

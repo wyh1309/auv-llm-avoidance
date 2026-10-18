@@ -18,6 +18,20 @@
   <xacro:property name="body_iyz"  value="-0.001"/>
   <xacro:property name="body_izz"  value="0.2545"/>
 
+  <!--
+    浮力几何参数。排水体积 V = pi * r^2 * L = 0.01224 m^3，
+    对应满浸没浮力 1000 * 9.81 * 0.01224 = 120.0744 N，净正浮力 2.3544 N。
+
+    轴向沿 X（与 body_cylinder 同向），且 buoy_z + buoy_radius = 0.119 < 0.12，
+    因此该圆柱严格内切于 base_link 的障碍物碰撞圆柱之内，留 1 mm 余量。
+    这一点很关键：URDF 的 <surface><contact><collide> 不会被 urdf2sdf 保留，
+    浮力圆柱在 SDF 中始终是真实碰撞体，只有把它包进本体碰撞包络内，
+    才能保证它不改变整机对外的碰撞外形。
+  -->
+  <xacro:property name="buoy_radius" value="0.099"/>
+  <xacro:property name="buoy_length" value="0.397521988255239"/>
+  <xacro:property name="buoy_z"      value="0.02"/>
+
   <!-- ================= 基础主体 (base_link) ================= -->
   <link name="base_link">
     <!-- 视觉模型 (使用你的简化 STL) -->
@@ -48,8 +62,14 @@
 
   <!--
     独立浮力 link：只承载 Buoyancy 系统读取的排水几何，不含 visual，
-    因此不会在 Gazebo GUI 中显示，也不会改变 base_link 的障碍物碰撞体。
-    圆柱体积 = pi * 0.1^2 * 0.3896113006889597 = 0.01224 m^3。
+    因此不会在 Gazebo GUI 中显示。
+
+    注意：这里不再写 <surface><contact><collide>false</collide>，
+    因为 urdf2sdf 会静默丢弃整个 <surface> 块（已实测确认），
+    写了会给人“已禁用碰撞”的错觉。真正的隔离手段是几何内切：
+    圆柱轴向沿 X，半径 0.099，中心 z=+0.02，
+    最大径向距离 0.02 + 0.099 = 0.119 m < base_link 碰撞半径 0.12 m，
+    轴向 0.3975 m < 0.4245 m，整体被包在本体碰撞圆柱内部。
   -->
   <link name="buoyancy_link">
     <inertial>
@@ -60,15 +80,11 @@
                iyy="1e-6" iyz="0" izz="1e-6"/>
     </inertial>
     <collision name="buoyancy_volume_collision">
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- 轴向沿 X，与 body_cylinder 同向，保证内切。 -->
+      <origin xyz="0 0 0" rpy="0 1.5707963267948966 0"/>
       <geometry>
-        <cylinder radius="0.1" length="0.3896113006889597"/>
+        <cylinder radius="${buoy_radius}" length="${buoy_length}"/>
       </geometry>
-      <surface>
-        <contact>
-          <collide>false</collide>
-        </contact>
-      </surface>
     </collision>
   </link>
 
@@ -76,12 +92,58 @@
   <joint name="joint_buoyancy" type="fixed">
     <parent link="base_link"/>
     <child link="buoyancy_link"/>
-    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+    <origin xyz="0 0 ${buoy_z}" rpy="0 0 0"/>
   </joint>
 
   <!-- Keep the buoyancy link as a separate SDF link for Fortress Buoyancy. -->
   <gazebo reference="joint_buoyancy">
     <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <!--
+    水动力阻尼。模型是运行时从 /robot_description 动态 spawn 的，
+    无法从 world 文件获得 model 级插件，所以这里用顶层 <gazebo> 注入
+    （已实测确认该块会被 urdf2sdf 保留为 model 级 plugin）。
+
+    没有阻尼时 2% 净正浮力会让 ROV 在水面附近无衰减地上下振荡，
+    永远无法满足“位置稳定”验收。
+
+    二次阻尼按本体投影面积估算（0.5 * rho * Cd * A），是工程估算值，
+    不是 CFD 或拖曳水池实测值：
+      纵向 A=0.13*0.2615=0.034 m^2,  Cd~0.9  -> 15.3
+      横向 A=0.4245*0.2615=0.111 m^2, Cd~1.1  -> 61.0
+      垂向 A=0.4245*0.13=0.0552 m^2,  Cd~1.1  -> 30.4
+
+    附加质量必须取小值（这里约为排水质量 12.24 kg 的 10%）。
+    原因是实测结论：gz-sim6 的 Hydrodynamics 以显式方式施加附加质量，
+    当附加质量接近本体质量（11.99 kg）时状态发散为 NaN，
+    进而触发 ODE 碰撞检测的 AABB 合法性检查，整个 server abort。
+    已验证 yDotV/zDotW = -12.0 必然崩溃，-1.2 稳定。
+    附加质量只影响过渡过程，不影响稳态速度，因此取小值不影响验收。
+  -->
+  <gazebo>
+    <plugin filename="ignition-gazebo-hydrodynamics-system"
+            name="ignition::gazebo::systems::Hydrodynamics">
+      <link_name>base_link</link_name>
+      <xDotU>-1.2</xDotU>
+      <yDotV>-1.2</yDotV>
+      <zDotW>-1.2</zDotW>
+      <kDotP>-0.01</kDotP>
+      <mDotQ>-0.05</mDotQ>
+      <nDotR>-0.05</nDotR>
+      <xU>0</xU>
+      <xUabsU>-15.3</xUabsU>
+      <yV>0</yV>
+      <yVabsV>-61.0</yVabsV>
+      <zW>0</zW>
+      <zWabsW>-30.4</zWabsW>
+      <kP>0</kP>
+      <kPabsP>-0.5</kPabsP>
+      <mQ>0</mQ>
+      <mQabsQ>-5.0</mQabsQ>
+      <nR>0</nR>
+      <nRabsR>-5.0</nRabsR>
+    </plugin>
   </gazebo>
 
   <!-- ================= 推进器 Xacro 宏 (依据参数表更新) ================= -->
