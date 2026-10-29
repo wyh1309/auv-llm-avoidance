@@ -1,40 +1,40 @@
 - ros_topic_name: "/thruster_1/thrust"
-  gz_topic_name: "/thruster_1/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_1_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_2/thrust"
-  gz_topic_name: "/thruster_2/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_2_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_3/thrust"
-  gz_topic_name: "/thruster_3/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_3_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_4/thrust"
-  gz_topic_name: "/thruster_4/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_4_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_5/thrust"
-  gz_topic_name: "/thruster_5/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_5_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_6/thrust"
-  gz_topic_name: "/thruster_6/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_6_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_7/thrust"
-  gz_topic_name: "/thruster_7/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_7_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ
 - ros_topic_name: "/thruster_8/thrust"
-  gz_topic_name: "/thruster_8/thrust"
+  gz_topic_name: "/model/auv/joint/thruster_8_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
   gz_type_name: "ignition.msgs.Double"
   direction: ROS_TO_GZ

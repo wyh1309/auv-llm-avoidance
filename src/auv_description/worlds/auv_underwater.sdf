@@ -15,9 +15,6 @@
             name="ignition::gazebo::systems::UserCommands"/>
     <plugin filename="libignition-gazebo6-scene-broadcaster-system.so"
             name="ignition::gazebo::systems::SceneBroadcaster"/>
-    <plugin filename="libignition-gazebo6-apply-link-wrench-system.so"
-            name="ignition::gazebo::systems::ApplyLinkWrench"/>
-
     <!--
       Buoyancy is isolated on auv::buoyancy_link. The base_link and thruster
       collision geometries remain available for obstacle contact only.

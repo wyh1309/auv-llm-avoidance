@@ -1,43 +1,75 @@
+hardware:
+  model: ROV-TS350KV
+  motor_kv: 350
+  propeller_diameter_m: 0.060
+  blade_count: 3
+  housing_diameter_m: 0.077
+  housing_length_m: 0.094
+  mass_kg: 0.190
+  operating_voltage_min_v: 11.1
+  operating_voltage_max_v: 25.2
+  thrust_coefficient_estimate: 0.005
+  thrust_data:
+    - {voltage_v: 11.3, current_a: 3.15, power_w: 35.595, thrust_kgf: 0.72, thrust_n: 7.06}
+    - {voltage_v: 16.7, current_a: 5.15, power_w: 86.005, thrust_kgf: 1.72, thrust_n: 16.87}
+    - {voltage_v: 24.2, current_a: 7.70, power_w: 186.34, thrust_kgf: 3.13, thrust_n: 30.70}
+
 thrusters:
   # ================= 前部倾斜推进器 (45度) =================
   - name: thruster_1
     xyz: [0.18, 0.13, 0.01]     # 左前
-    axis: [0.707, 0.707, 0]     # 正推力朝左前方
+    axis: [0.7071067811865476, 0.7071067811865476, 0]     # 正推力朝左前方
     role: horizontal
+    max_thrust: 30.7
+    min_thrust: -28.0
 
   - name: thruster_2
     xyz: [0.18, -0.13, 0.01]    # 右前
-    axis: [0.707, -0.707, 0]    # 正推力朝右前方
+    axis: [0.7071067811865476, -0.7071067811865476, 0]    # 正推力朝右前方
     role: horizontal
+    max_thrust: 30.7
+    min_thrust: -28.0
 
   # ================= 中部垂直推进器 =================
   - name: thruster_3
     xyz: [0.08, 0.12, 0]        # 左中
     axis: [0, 0, 1]             # 正推力向上
     role: vertical
+    max_thrust: 16.7
+    min_thrust: -14.2
 
   - name: thruster_4
     xyz: [0.08, -0.12, 0]       # 右中
     axis: [0, 0, 1]             # 正推力向上
     role: vertical
+    max_thrust: 16.7
+    min_thrust: -14.2
 
   - name: thruster_5
     xyz: [-0.13, 0.12, 0]       # 左后部垂直
     axis: [0, 0, 1]             # 正推力向上
     role: vertical
+    max_thrust: 16.7
+    min_thrust: -14.2
 
   - name: thruster_6
     xyz: [-0.13, -0.12, 0]      # 右后部垂直
     axis: [0, 0, 1]             # 正推力向上
     role: vertical
+    max_thrust: 16.7
+    min_thrust: -14.2
 
   # ================= 后部倾斜推进器 (45度) =================
   - name: thruster_7
     xyz: [-0.22, 0.13, 0.01]    # 左后
-    axis: [-0.707, 0.707, 0]    # 正推力朝左后方
+    axis: [-0.7071067811865476, 0.7071067811865476, 0]    # 正推力朝左后方
     role: horizontal
+    max_thrust: 30.7
+    min_thrust: -28.0
 
   - name: thruster_8
     xyz: [-0.22, -0.13, 0.01]   # 右后
-    axis: [-0.707, -0.707, 0]   # 正推力朝右后方
+    axis: [-0.7071067811865476, -0.7071067811865476, 0]   # 正推力朝右后方
     role: horizontal
+    max_thrust: 30.7
+    min_thrust: -28.0

@@ -60,13 +60,6 @@ def generate_launch_description():
         output='screen',
     )
 
-    thrust_to_wrench = Node(
-        package='auv_control',
-        executable='thrust_to_wrench',
-        parameters=[{'model_name': model_name, 'world_name': world_name}],
-        output='screen',
-    )
-
     allocator = Node(
         package='auv_control',
         executable='thruster_allocator',
@@ -97,5 +90,5 @@ def generate_launch_description():
         gz_sim,
         state_publisher,
         TimerAction(period=3.0, actions=[spawn_auv]),
-        TimerAction(period=4.0, actions=[thruster_bridge, thrust_to_wrench, allocator]),
+        TimerAction(period=4.0, actions=[thruster_bridge, allocator]),
     ])

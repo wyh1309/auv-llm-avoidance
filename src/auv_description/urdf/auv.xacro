@@ -32,6 +32,15 @@
   <xacro:property name="buoy_length" value="0.397521988255239"/>
   <xacro:property name="buoy_z"      value="0.02"/>
 
+  <!-- ROV-TS350KV data from docs/week5/推进器参数1.jpg. -->
+  <xacro:property name="thruster_prop_diameter" value="0.060"/>
+  <xacro:property name="thruster_fluid_density" value="1000.0"/>
+  <!-- 24.2 V, 3.13 kgf ~= 30.7 N; reverse thrust is conservatively 28.0 N. -->
+  <xacro:property name="thruster_max_cmd" value="30.7"/>
+  <xacro:property name="thruster_min_cmd" value="-28.0"/>
+  <!-- Initial estimate; replace after tank / simulation calibration. -->
+  <xacro:property name="thruster_coefficient" value="0.005"/>
+
   <!-- ================= 基础主体 (base_link) ================= -->
   <link name="base_link">
     <!-- 视觉模型 (使用你的简化 STL) -->
@@ -178,15 +187,57 @@
       <origin xyz="${xyz}" rpy="0 0 0"/>
     </joint>
 
+    <!-- Fixed thruster housing; only this lightweight three-blade propeller rotates. -->
+    <link name="${name}_prop">
+      <visual name="propeller_visual">
+        <origin xyz="0 0 0" rpy="${visual_rpy}"/>
+        <geometry>
+          <!-- Visual approximation of the 60 mm three-blade propeller. -->
+          <cylinder radius="0.030" length="0.004"/>
+        </geometry>
+        <material name="propeller_material">
+          <color rgba="0.12 0.12 0.12 1"/>
+        </material>
+      </visual>
+      <inertial>
+        <mass value="1e-5"/>
+        <inertia ixx="1e-9" ixy="0" ixz="0"
+                 iyy="1e-9" iyz="0" izz="1e-9"/>
+      </inertial>
+    </link>
+
+    <!-- The housing stays fixed; the propeller is the revolute body required by Thruster. -->
+    <joint name="${name}_prop_joint" type="revolute">
+      <parent link="${name}"/>
+      <child link="${name}_prop"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <axis xyz="${axis}"/>
+      <limit effort="100" velocity="1000" lower="-1e16" upper="1e16"/>
+      <dynamics damping="0.001" friction="0.0"/>
+    </joint>
+
+    <gazebo>
+      <plugin filename="ignition-gazebo-thruster-system"
+              name="ignition::gazebo::systems::Thruster">
+        <namespace>auv</namespace>
+        <joint_name>${name}_prop_joint</joint_name>
+        <thrust_coefficient>${thruster_coefficient}</thrust_coefficient>
+        <propeller_diameter>${thruster_prop_diameter}</propeller_diameter>
+        <fluid_density>${thruster_fluid_density}</fluid_density>
+        <max_thrust_cmd>${thruster_max_cmd}</max_thrust_cmd>
+        <min_thrust_cmd>${thruster_min_cmd}</min_thrust_cmd>
+      </plugin>
+    </gazebo>
+
   </xacro:macro>
 
   <!-- ================= 实例化 8 个推进器 (基于 thrusters.yaml 坐标与朝向) ================= -->
   
   <!-- ================= 前部倾斜推进器 (45度) ================= -->
   <!-- 1. 左前倾斜 -->
-  <xacro:thruster name="thruster_1" xyz="0.18 0.13 0.01" axis="0.707 0.707 0" role="horizontal" visual_rpy="0 1.5708 0.785"/>
+  <xacro:thruster name="thruster_1" xyz="0.18 0.13 0.01" axis="0.7071067811865476 0.7071067811865476 0" role="horizontal" visual_rpy="0 1.5708 0.785"/>
   <!-- 2. 右前倾斜 -->
-  <xacro:thruster name="thruster_2" xyz="0.18 -0.13 0.01" axis="0.707 -0.707 0" role="horizontal" visual_rpy="0 1.5708 -0.785"/>
+  <xacro:thruster name="thruster_2" xyz="0.18 -0.13 0.01" axis="0.7071067811865476 -0.7071067811865476 0" role="horizontal" visual_rpy="0 1.5708 -0.785"/>
   
   <!-- ================= 中部垂直推进器 ================= -->
   <!-- 3. 左中垂直 -->
@@ -202,8 +253,8 @@
   
   <!-- ================= 后部倾斜推进器 (45度) ================= -->
   <!-- 7. 左后倾斜 -->
-  <xacro:thruster name="thruster_7" xyz="-0.22 0.13 0.01" axis="-0.707 0.707 0" role="horizontal" visual_rpy="0 1.5708 2.3562"/>
+  <xacro:thruster name="thruster_7" xyz="-0.22 0.13 0.01" axis="-0.7071067811865476 0.7071067811865476 0" role="horizontal" visual_rpy="0 1.5708 2.3562"/>
   <!-- 8. 右后倾斜 -->
-  <xacro:thruster name="thruster_8" xyz="-0.22 -0.13 0.01" axis="-0.707 -0.707 0" role="horizontal" visual_rpy="0 1.5708 -2.3562"/>
+  <xacro:thruster name="thruster_8" xyz="-0.22 -0.13 0.01" axis="-0.7071067811865476 -0.7071067811865476 0" role="horizontal" visual_rpy="0 1.5708 -2.3562"/>
 
 </robot>
