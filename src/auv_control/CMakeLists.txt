@@ -8,6 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 
@@ -15,6 +16,11 @@ add_executable(thruster_allocator src/thruster_allocator.cpp)
 ament_target_dependencies(thruster_allocator geometry_msgs rclcpp std_msgs)
 target_link_libraries(thruster_allocator Eigen3::Eigen)
 
-install(TARGETS thruster_allocator DESTINATION lib/${PROJECT_NAME})
+add_executable(depth_attitude_controller src/depth_attitude_controller.cpp)
+ament_target_dependencies(depth_attitude_controller geometry_msgs nav_msgs rclcpp)
+target_include_directories(depth_attitude_controller PRIVATE include)
+
+install(TARGETS thruster_allocator depth_attitude_controller DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()

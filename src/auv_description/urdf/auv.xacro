@@ -131,6 +131,13 @@
     附加质量只影响过渡过程，不影响稳态速度，因此取小值不影响验收。
   -->
   <gazebo>
+    <plugin filename="ignition-gazebo-odometry-publisher-system"
+            name="ignition::gazebo::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>3D</dimensions>
+    </plugin>
     <plugin filename="ignition-gazebo-hydrodynamics-system"
             name="ignition::gazebo::systems::Hydrodynamics">
       <link_name>base_link</link_name>

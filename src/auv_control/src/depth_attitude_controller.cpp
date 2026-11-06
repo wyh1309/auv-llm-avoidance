@@ -1,0 +1,167 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <functional>
+#include <memory>
+
+#include <geometry_msgs/msg/twist.hpp>
+#include <geometry_msgs/msg/wrench.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <rclcpp/rclcpp.hpp>
+
+#include "auv_control/pid.hpp"
+
+using namespace std::chrono_literals;
+
+namespace
+{
+constexpr double kPi = 3.14159265358979323846;
+
+double wrap_pi(double angle)
+{
+  return std::remainder(angle, 2.0 * kPi);
+}
+
+struct Quaternion
+{
+  double x;
+  double y;
+  double z;
+  double w;
+};
+
+std::array<double, 3> rpy_from_quaternion(const Quaternion & q)
+{
+  const double sin_roll = 2.0 * (q.w * q.x + q.y * q.z);
+  const double cos_roll = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+  const double roll = std::atan2(sin_roll, cos_roll);
+
+  const double sin_pitch = 2.0 * (q.w * q.y - q.z * q.x);
+  const double pitch = std::asin(std::clamp(sin_pitch, -1.0, 1.0));
+
+  const double sin_yaw = 2.0 * (q.w * q.z + q.x * q.y);
+  const double cos_yaw = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+  const double yaw = std::atan2(sin_yaw, cos_yaw);
+  return {roll, pitch, yaw};
+}
+}  // namespace
+
+class DepthAttitudeController final : public rclcpp::Node
+{
+public:
+  DepthAttitudeController()
+  : Node("depth_attitude_controller"),
+    depth_pid_(make_pid("depth")), roll_pid_(make_pid("roll")),
+    pitch_pid_(make_pid("pitch")), yaw_pid_(make_pid("yaw"))
+  {
+    control_period_ = 1.0 / declare_parameter("control_rate", 50.0);
+    net_buoyancy_ = declare_parameter("net_buoyancy", 0.0);
+    odom_timeout_ = declare_parameter("odom_timeout", 0.5);
+    desired_z_ = declare_parameter("desired_z", 0.0);
+    desired_roll_ = declare_parameter("desired_roll", 0.0);
+    desired_pitch_ = declare_parameter("desired_pitch", 0.0);
+    desired_yaw_ = declare_parameter("desired_yaw", 0.0);
+    surge_gain_ = declare_parameter("surge_gain", 50.0);
+    sway_gain_ = declare_parameter("sway_gain", 50.0);
+
+    wrench_pub_ = create_publisher<geometry_msgs::msg::Wrench>("/cmd_wrench", 10);
+    odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
+      "/odom", 10, std::bind(&DepthAttitudeController::on_odom, this, std::placeholders::_1));
+    cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+      "/cmd_vel", 10,
+      std::bind(&DepthAttitudeController::on_cmd_vel, this, std::placeholders::_1));
+    timer_ = create_wall_timer(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::duration<double>(control_period_)),
+      std::bind(&DepthAttitudeController::on_timer, this));
+
+    RCLCPP_INFO(get_logger(), "PID framework ready; publishing /cmd_wrench");
+  }
+
+private:
+  auv_control::Pid make_pid(const std::string & axis)
+  {
+    const double kp = declare_parameter(axis + ".kp", 0.0);
+    const double ki = declare_parameter(axis + ".ki", 0.0);
+    const double kd = declare_parameter(axis + ".kd", 0.0);
+    const double output_min = declare_parameter(axis + ".out_min", -1.0e9);
+    const double output_max = declare_parameter(axis + ".out_max", 1.0e9);
+    return auv_control::Pid(kp, ki, kd, output_min, output_max);
+  }
+
+  void on_odom(const nav_msgs::msg::Odometry::SharedPtr msg)
+  {
+    const auto & pose = msg->pose.pose;
+    const auto & twist = msg->twist.twist;
+    rpy_ = rpy_from_quaternion({pose.orientation.x, pose.orientation.y,
+      pose.orientation.z, pose.orientation.w});
+    z_ = pose.position.z;
+    z_rate_ = twist.linear.z;
+    angular_rate_ = {twist.angular.x, twist.angular.y, twist.angular.z};
+    last_odom_time_ = now();
+    have_odom_ = true;
+  }
+
+  void on_cmd_vel(const geometry_msgs::msg::Twist::SharedPtr msg)
+  {
+    surge_command_ = msg->linear.x;
+    sway_command_ = msg->linear.y;
+  }
+
+  void on_timer()
+  {
+    geometry_msgs::msg::Wrench wrench;
+    if (!have_odom_ || (now() - last_odom_time_).seconds() > odom_timeout_) {
+      depth_pid_.reset();
+      roll_pid_.reset();
+      pitch_pid_.reset();
+      yaw_pid_.reset();
+      wrench_pub_->publish(wrench);
+      return;
+    }
+
+    const double dt = control_period_;
+    wrench.force.x = surge_gain_ * surge_command_;
+    wrench.force.y = sway_gain_ * sway_command_;
+    wrench.force.z = -net_buoyancy_ + depth_pid_.update(desired_z_ - z_, z_rate_, dt);
+    wrench.torque.x = roll_pid_.update(wrap_pi(desired_roll_ - rpy_[0]), angular_rate_[0], dt);
+    wrench.torque.y = pitch_pid_.update(wrap_pi(desired_pitch_ - rpy_[1]), angular_rate_[1], dt);
+    wrench.torque.z = yaw_pid_.update(wrap_pi(desired_yaw_ - rpy_[2]), angular_rate_[2], dt);
+    wrench_pub_->publish(wrench);
+  }
+
+  double control_period_{0.02};
+  double net_buoyancy_{0.0};
+  double odom_timeout_{0.5};
+  double desired_z_{0.0};
+  double desired_roll_{0.0};
+  double desired_pitch_{0.0};
+  double desired_yaw_{0.0};
+  double surge_gain_{50.0};
+  double sway_gain_{50.0};
+  double z_{0.0};
+  double z_rate_{0.0};
+  double surge_command_{0.0};
+  double sway_command_{0.0};
+  std::array<double, 3> rpy_{};
+  std::array<double, 3> angular_rate_{};
+  bool have_odom_{false};
+  rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
+  auv_control::Pid depth_pid_;
+  auv_control::Pid roll_pid_;
+  auv_control::Pid pitch_pid_;
+  auv_control::Pid yaw_pid_;
+  rclcpp::Publisher<geometry_msgs::msg::Wrench>::SharedPtr wrench_pub_;
+  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<DepthAttitudeController>());
+  rclcpp::shutdown();
+  return 0;
+}

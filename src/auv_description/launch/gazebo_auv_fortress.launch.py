@@ -66,6 +66,15 @@ def generate_launch_description():
         output='screen',
     )
 
+    controller_config = os.path.join(
+        get_package_share_directory('auv_control'), 'config', 'controller.yaml')
+    controller = Node(
+        package='auv_control',
+        executable='depth_attitude_controller',
+        parameters=[controller_config, {'use_sim_time': True}],
+        output='screen',
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('model_name', default_value='auv'),
         DeclareLaunchArgument(
@@ -90,5 +99,5 @@ def generate_launch_description():
         gz_sim,
         state_publisher,
         TimerAction(period=3.0, actions=[spawn_auv]),
-        TimerAction(period=4.0, actions=[thruster_bridge, allocator]),
+        TimerAction(period=4.0, actions=[thruster_bridge, allocator, controller]),
     ])
