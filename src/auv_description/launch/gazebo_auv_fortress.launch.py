@@ -3,6 +3,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     Command,
@@ -18,6 +19,7 @@ def generate_launch_description():
     description_share = get_package_share_directory('auv_description')
     ros_gz_sim_share = get_package_share_directory('ros_gz_sim')
     model_name = LaunchConfiguration('model_name')
+    spawn_z = LaunchConfiguration('spawn_z')
 
     xacro_file = os.path.join(description_share, 'urdf', 'auv.xacro')
     bridge_config = os.path.join(description_share, 'config', 'gz_thruster_bridge.yaml')
@@ -48,7 +50,7 @@ def generate_launch_description():
         executable='create',
         arguments=[
             '-topic', '/robot_description', '-name', model_name,
-            '-allow_renaming', 'false', '-z', '1.0',
+            '-allow_renaming', 'false', '-z', spawn_z,
         ],
         output='screen',
     )
@@ -66,17 +68,28 @@ def generate_launch_description():
         output='screen',
     )
 
-    controller_config = os.path.join(
-        get_package_share_directory('auv_control'), 'config', 'controller.yaml')
+    controller_config = LaunchConfiguration('controller_config')
     controller = Node(
         package='auv_control',
         executable='depth_attitude_controller',
         parameters=[controller_config, {'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('enable_controller')),
         output='screen',
     )
 
     return LaunchDescription([
         DeclareLaunchArgument('model_name', default_value='auv'),
+        DeclareLaunchArgument(
+            'enable_controller', default_value='false',
+            description='Explicitly start the closed-loop controller node'),
+        DeclareLaunchArgument(
+            'controller_config',
+            default_value=os.path.join(
+                get_package_share_directory('auv_control'), 'config', 'controller.yaml'),
+            description='Controller ROS parameter file'),
+        DeclareLaunchArgument(
+            'spawn_z', default_value='1.0',
+            description='Initial model height in the selected world'),
         DeclareLaunchArgument(
             'world_name', default_value='auv_empty',
             description='World name; also selects worlds/<world_name>.sdf'),
