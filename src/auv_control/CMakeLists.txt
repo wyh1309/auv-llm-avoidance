@@ -23,6 +23,7 @@ target_include_directories(depth_attitude_controller PRIVATE include)
 install(TARGETS thruster_allocator depth_attitude_controller DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/baseline_sweep.sh DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/step_logger.py DESTINATION lib/${PROJECT_NAME} RENAME step_logger)
+install(PROGRAMS scripts/imu_odom_compare.py DESTINATION lib/${PROJECT_NAME} RENAME imu_odom_compare)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()
