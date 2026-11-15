@@ -82,6 +82,20 @@ const double dt = control_period_;   // 永远是 0.02
 `[GATE-1]`：姿态三轴与深度都通过整定判据，才允许进避障。避障层依赖控制环稳定，否则测出来的是控制问题不是避障问题。
 `[GATE-2]`：B1-B5 跑出完整 CSV 且无 NaN、无中断，才允许把数字写进论文。
 
+### 2.1 实际执行顺序（2026-11-15 调整，优先遵守）
+
+下面的编号是为了让后面各卡互相引用，但**执行顺序不按编号**。T0 实测暴露了两个顺序问题，按这个顺序做：
+
+```text
+T0（已完成脚本） → T9 记录器 → T6 IMU → T2 frame 判定 → T1 控制步长 → T3/T4/T5 ...
+```
+
+三处调整的理由：
+
+1. **T9 提前到 T0 之后**。T0 第一次跑用 `ros2 topic echo` 抓文本再正则提数，拿到的只是零散样本，时间轴没对齐，算不出响应；`+0.3` 档记录到 `angular.z` 峰值 0.067，`−0.3` 档到 −0.334，看起来像五倍不对称，但很可能只是采样不全。**没有 CSV 就不能判定。**
+2. **T6（IMU）提到 T2 之前**。T2 要把 `/odom` 的角速度定性到某个坐标系，最干净的判据是拿 IMU 的机体系角速度做真值对比；若仍靠"让姿态接近水平"的近似，T0 已经证明做不到（俯仰在 8~15° 振荡）。T2 不再依赖姿态水平。
+3. **T1 挪到 T2 之后**。T1 改 dt 会让控制律随之变化，先定死观测量（T2）再改步长，免得两件事混在一起、出了问题分不清是哪边。
+
 ---
 
 ## 3 阶段 A：把观测做干净
@@ -105,16 +119,27 @@ timeout 5 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
 timeout 5 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
   "{torque: {z: -0.3}}"
 
-# 终端 3：记录
+# 终端 3：记录。现阶段只用来看符号方向，别用它算峰值
 ros2 topic echo /odom --field twist.twist.angular.z
 ros2 topic echo /odom --field pose.pose.orientation
 ```
 
-**判据**：
+定量数据要等 T9 的记录器出 CSV 再补。上面这条只是肉眼确认方向对不对。
 
-- 指令符号翻转时 `twist.angular.z` 符号跟着翻，无延迟反转。
-- 每档力矩下角速度先增后稳（阻尼起作用），不持续发散、不翻转。
-- 记录 roll/pitch 全程绝对值 < 2°；若超过，说明 -3.0 m 仍受水面影响，把 `spawn_z` 改到 -4.0 重做。
+**判据（2026-11-15 修正）**：
+
+必须通过（这两条够了就能 commit）：
+
+- 指令符号翻转时 `twist.angular.z` 符号跟着翻，且无延迟反转。
+- 每档 5 s 内角速度单调趋近一个有限值，不持续发散、不出现符号自翻转。
+
+记录但不作为通过条件：
+
+- roll/pitch 的峰值与振荡周期。
+- 原判据里那条"roll/pitch 全程 < 2°"**作废**。开环给 yaw 力矩，俯仰必然被激发：水平推进器轴心在 z=0.01 m 处偏心，会产生 `τ_y`；而被动恢复刚度只有 2.33 N·m/rad，衰减很慢。实测落在 8~15° 是正常物理现象，**不是模型错误，也不是因为接近水面**——把它当失败条件会让这张卡永远过不了。
+- 这两个数只作记录，留给 T2 解释角速度与 yaw 变化率的偏差，留给 T10 看姿态环的初值。
+
+**已知的不确定项，不许拿它下结论**：第一次跑用 `ros2 topic echo` 抓文本，`+0.3` 档峰值 0.067、`−0.3` 档 −0.334，看着像五倍不对称。这个数不能信——采样是零散的、时间轴没对齐、两档不是同一段连续记录。**等 T9 的记录器出了 CSV 再判断是否真的不对称**，现在只当"未解释"挂着。
 
 **不做**：这一轮不改任何增益。
 
@@ -163,21 +188,34 @@ ros2 topic echo /controller_state --once  # 看 actual_dt
 
 ### T2 判定 `/odom` 的 twist 到底是哪个坐标系
 
-**目的**：把"力矩与角速度方向不一致"定性。**这一步只做测量和判定，不改控制律。**
+**目的**：把"力矩与角速度方向不一致"定性。**这一步只做测量和判定，不改控制律，也不改增益。**
 
-**方法**：让 AUV 带一个已知俯仰角，再给 yaw 力矩。世界系角速度与机体系角速度在俯仰非零时数值不同：
+**前置**：T6（IMU）必须先做完。没有 IMU 就没有机体系角速度的真值，只能靠"把姿态压平"做近似——T0 已经证明开环 yaw 下俯仰在 8~15° 振荡，压不平。
 
-- 若 `twist.angular.z` ≈ `d(yaw)/dt`，说明是机体系（近似）。
-- 若两者差量与 `φ̇ sinθ` 同阶，说明是世界系分量。
+**方法**（不依赖姿态水平，任何姿态都成立）：
 
-**改动**：新增 `auv_control/src/odom_probe.py`，同时记录 `yaw`（由四元数解算）、`twist.angular`、以及由 pose 差分得到的 `d(yaw)/dt`，写 CSV。
+IMU 的 `angular_velocity` 是严格机体系量，拿它当参照，取同一时刻两边做差：
 
-`[VERIFY]`：人执行。
+- 三轴都吻合（差 < 0.02 rad/s）→ `/odom` 也是机体系，T4 不用加旋转。
+- `/odom` 与 IMU 差一个随姿态变化的旋转量（即 `ω_odom = R(φ,θ,ψ) · ω_imu`）→ `/odom` 是世界系，T4 必须加反旋转。
+
+**改动**：新增 `auv_control/src/odom_probe.py`，同时订阅 `/imu/data` 的 `angular_velocity` 与 `/odom` 的 `twist.angular`，按时间戳对齐写 CSV，列固定：
+
+```text
+t, yaw, pitch, roll,
+r_odom_x, r_odom_y, r_odom_z,
+r_imu_x, r_imu_y, r_imu_z,
+diff_x, diff_y, diff_z
+```
+
+`[VERIFY]`：人执行（结论由人拍）。
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
-# 先给 pitch 力矩把俯仰压到 ~20°，再给 yaw 力矩
+  world_name:=auv_underwater spawn_z:=-4.0 enable_controller:=false
+# 给一段 yaw 力矩把姿态搅起来，让俯仰明显非零，同时记录
+timeout 8 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
+  "{torque: {z: 0.3}}"
 ros2 run auv_control odom_probe --ros-args -p duration:=15.0 -p out:=/tmp/probe.csv
 ```
 
@@ -185,10 +223,17 @@ ros2 run auv_control odom_probe --ros-args -p duration:=15.0 -p out:=/tmp/probe.
 
 | 观测 | 结论 | 下一步 |
 |---|---|---|
-| `|d(yaw)/dt − r| < 0.05 rad/s`（俯仰 20° 时） | 机体系 | T10 直接用，不改控制律 |
-| 差值随俯仰角变化，量级 ≈ `|φ̇ sinθ|` | 世界系 | T4 增加四元数反旋转，把 ω 转到机体系 |
+| 三轴 `diff` 全程 < 0.02 rad/s | `/odom` 是机体系 | T4 只做滤波，不加旋转 |
+| `diff` 随 pitch 非零而变大，且符合 `R(φ,θ,ψ)` 关系 | `/odom` 是世界系 | T4 用四元数把 ω 转到机体系 |
+| `diff` 与姿态对不上，或量级远超合理范围 | 都不是，查 `/odom` 实际来源插件 | 停下先给结论，别改代码 |
 
-**产出**：`docs/week8/odom_frame_finding.md`，一段话写结论 + 那组 CSV 的路径。**这个结论决定 T4 是否要加坐标变换，不能凭印象填。**
+**产出**：`docs/week8/odom_frame_finding.md`，写结论 + CSV 路径 + 支撑结论的那几行数据。**这个结论决定 T4 是否要加坐标变换，必须由人看完 CSV 拍板，Codex 不许自己填。**
+
+---
+
+### T2b 执行顺序说明：IMU 卡片提前
+
+T6 是 IMU，编号在阶段 C，但按 2.1 节的顺序，**它必须排在 T2 之前**。具体改法见 T6 那一节，这里只记顺序，不重复内容。
 
 ---
 
@@ -288,6 +333,8 @@ ros2 topic echo /controller_state --once
 
 ### T6 加 IMU
 
+**执行顺序**：按 2.1 节，本卡**提前**到 T0 之后、T2 之前做。没有它 T2 判不了。
+
 **目的**：提供机体系角速度与姿态，作为 EKF 输入，也是论文 Section III.C 那句话的依据。
 
 **改动**：
@@ -371,6 +418,8 @@ ros2 topic echo /scan --once --field ranges
 ## 6 阶段 D：整定
 
 ### T9 阶跃测试记录器
+
+**执行顺序**：按 2.1 节，本卡**提前**到 T0 之后做。T0 的定量数据要靠它，`ros2 topic echo` 抓出来的数不能用于判定。
 
 **目的**：整定质量取决于数据质量，先有记录器再调参。
 
@@ -721,8 +770,10 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 
 如果只有一天时间，按这个顺序：
 
-1. T1（控制步长用仿真时间）——RTF 一掉等效增益就漂，后面所有阶跃数据都对不准。
-2. T0 + T2（干净基线 + frame 判定）——决定 T4 要不要加坐标变换。
-3. T3（分配器优先级）——这条能直接解释掉你现在看到的"力矩掉了角速度还在"。
+1. **T9 记录器**——没有 CSV，后面所有定量结论都站不住。`ros2 topic echo` 抓文本只能看方向。
+2. **T0 符号验证**——只验"符号跟着翻、角速度收敛"两条，不再要求姿态水平。
+3. **T1 控制步长**——RTF 一掉等效增益就漂，阶跃数据全对不准。
+4. **T6 + T2**（IMU + frame 判定）——决定 T4 要不要加坐标变换。
+5. **T3 分配器优先级**——这条能解释掉"力矩掉了角速度还在"。
 
-T6/T7/T8 是论文口径的前提，T11 之后才是避障。**不要跳过 GATE-1 直接做避障**——控制环不稳时做的避障实验，测出来的是控制缺陷，不是方法差异。
+T7/T8（深度计、测距）是论文口径的前提，T10b 之后才是避障。**不要跳过 GATE-1 直接做避障**——控制环不稳时做的避障实验，测出来的是控制缺陷，不是方法差异。
