@@ -91,7 +91,7 @@ def main() -> None:
 
     rclpy.init()
     node = ImuOdomCompare(args.duration, args.out)
-    wall_deadline = time.monotonic() + 9.0
+    wall_deadline = time.monotonic() + max(12.0, args.duration * 3.0)
     try:
         while rclpy.ok() and not node.done and time.monotonic() < wall_deadline:
             rclpy.spin_once(node, timeout_sec=0.1)
