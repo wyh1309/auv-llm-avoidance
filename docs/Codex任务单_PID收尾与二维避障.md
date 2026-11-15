@@ -29,6 +29,8 @@ source /opt/ros/humble/setup.bash
 colcon build --symlink-install --packages-select auv_control auv_description
 ```
 
+**CLI 前缀是 `ign` 不是 `gz`**（本机是 Gazebo Fortress，命令行仍是 Ignition 命名）。实测 `gz` 不存在，执行会返回 `Command 'gz' not found, but can be installed with: sudo apt install gazebo`——**不要照这句去 apt install**，那会装一个与 Fortress 冲突的版本，把现有插件和 world 全弄坏。查看 Gazebo 侧 topic 用 `ign topic -l` / `ign topic -e`。本文档后面凡写 `gz` 的地方一律按 `ign` 执行。
+
 ### 1.2 坑一：默认世界没有重力也没有浮力
 
 `gazebo_auv_fortress.launch.py` 的 `world_name` 默认值是 `auv_empty`，而 `worlds/auv_empty.sdf` 写着 `<gravity>0 0 0</gravity>` 且没有 Buoyancy 插件。
@@ -655,7 +657,7 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
   world_name:=auv_underwater scenario:=moving spawn_z:=-3.0
 ```
 
-**判据**：四个场景都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`gz topic -e` 或 `/scan` 序列能看出）；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
+**判据**：四个场景都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`ign topic -e` 或 `/scan` 序列能看出）；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
 
 ---
 
