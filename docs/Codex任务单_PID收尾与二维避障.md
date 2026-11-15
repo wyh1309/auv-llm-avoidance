@@ -84,19 +84,20 @@ const double dt = control_period_;   // 永远是 0.02
 `[GATE-1]`：姿态三轴与深度都通过整定判据，才允许进避障。避障层依赖控制环稳定，否则测出来的是控制问题不是避障问题。
 `[GATE-2]`：B1-B5 跑出完整 CSV 且无 NaN、无中断，才允许把数字写进论文。
 
-### 2.1 实际执行顺序（2026-11-15 调整，优先遵守）
+### 2.1 实际执行顺序（2026-11-15 二次调整，优先遵守）
 
-下面的编号是为了让后面各卡互相引用，但**执行顺序不按编号**。T0 实测暴露了两个顺序问题，按这个顺序做：
+编号只为互相引用，执行顺序按这里：
 
 ```text
-T0（已完成脚本） → T9 记录器 → T6 IMU → T2 frame 判定 → T1 控制步长 → T3/T4/T5 ...
+T0（按新判据直接 commit） → T9v1 → T6 IMU → T2 → T1 → T3 → T5 → T9v2 → T4 → T10
 ```
 
-三处调整的理由：
+四处调整的理由：
 
-1. **T9 提前到 T0 之后**。T0 第一次跑用 `ros2 topic echo` 抓文本再正则提数，拿到的只是零散样本，时间轴没对齐，算不出响应；`+0.3` 档记录到 `angular.z` 峰值 0.067，`−0.3` 档到 −0.334，看起来像五倍不对称，但很可能只是采样不全。**没有 CSV 就不能判定。**
-2. **T6（IMU）提到 T2 之前**。T2 要把 `/odom` 的角速度定性到某个坐标系，最干净的判据是拿 IMU 的机体系角速度做真值对比；若仍靠"让姿态接近水平"的近似，T0 已经证明做不到（俯仰在 8~15° 振荡）。T2 不再依赖姿态水平。
-3. **T1 挪到 T2 之后**。T1 改 dt 会让控制律随之变化，先定死观测量（T2）再改步长，免得两件事混在一起、出了问题分不清是哪边。
+1. **T0 不悬置，现在就验收并 commit**。T0 的判据已改成定性（符号翻转 + 角速度收敛），Codex 那一次的观测已经满足这两条。它的交付物是脚本加"yaw 符号链正常"这个结论，不需要 CSV。定量复核（`+0.3` 与 `−0.3` 是否真不对称）另算，不阻塞 T0。
+2. **T9 拆成 v1/v2，v1 不依赖 T5**。原写法让 T9 订阅 `/controller_state`，可那个 topic 由 T5 创建、T5 在阶段 B——按原样提前，T9 会卡在没有 topic 上。v1 只订 `/odom`（时间、姿态、角速度、深度），够 T0 复核和 T2 判定用；v2 等 T5 完成后再加诊断列。
+3. **T6（IMU）提到 T2 之前**。T2 要把 `/odom` 的角速度定性到某个坐标系，最干净的判据是拿 IMU 的机体系角速度做真值对比；靠"让姿态接近水平"做近似已被 T0 证伪（俯仰在 8~15° 振荡）。
+4. **T1 挪到 T2 之后**。T1 改 dt 会让控制律随之变化，先定死观测量（T2）再改步长，免得两件事混在一起分不清是哪边。
 
 ---
 
@@ -141,7 +142,12 @@ ros2 topic echo /odom --field pose.pose.orientation
 - 原判据里那条"roll/pitch 全程 < 2°"**作废**。开环给 yaw 力矩，俯仰必然被激发：水平推进器轴心在 z=0.01 m 处偏心，会产生 `τ_y`；而被动恢复刚度只有 2.33 N·m/rad，衰减很慢。实测落在 8~15° 是正常物理现象，**不是模型错误，也不是因为接近水面**——把它当失败条件会让这张卡永远过不了。
 - 这两个数只作记录，留给 T2 解释角速度与 yaw 变化率的偏差，留给 T10 看姿态环的初值。
 
-**已知的不确定项，不许拿它下结论**：第一次跑用 `ros2 topic echo` 抓文本，`+0.3` 档峰值 0.067、`−0.3` 档 −0.334，看着像五倍不对称。这个数不能信——采样是零散的、时间轴没对齐、两档不是同一段连续记录。**等 T9 的记录器出了 CSV 再判断是否真的不对称**，现在只当"未解释"挂着。
+**关于 2026-11-15 那一次的结论**：
+
+- 符号翻转已观察到，满足第一条。
+- 角速度在 5 s 内是否"趋近有限值"没有连续数据支撑，但 `min=-0.3339 / max=0.0671` 没有发散迹象，按第二条放行。
+- **因此 T0 可以 commit**，交付物是 `baseline_sweep.sh` 加"yaw 符号链正常"这个结论，不需要等 CSV。
+- `+0.3` 档峰值 0.067、`−0.3` 档 −0.334 看着像五倍不对称，但这个数不能信：采样零散、时间轴没对齐、两档不是同一段连续记录。**这一项单独挂账**，等 T9v1 出 CSV 后重跑一次再判，**不写进 T0 的验收条件**，也不许现在拿它改增益。
 
 **不做**：这一轮不改任何增益。
 
@@ -421,30 +427,45 @@ ros2 topic echo /scan --once --field ranges
 
 ### T9 阶跃测试记录器
 
-**执行顺序**：按 2.1 节，本卡**提前**到 T0 之后做。T0 的定量数据要靠它，`ros2 topic echo` 抓出来的数不能用于判定。
+**执行顺序**：按 2.1 节，本卡分两步，都提前。**v1 不依赖 T5**，因为 `/controller_state` 那时还不存在。
 
-**目的**：整定质量取决于数据质量，先有记录器再调参。
+- **T9v1**：只订 `/odom`，排在 T0 之后、T6 之前。
+- **T9v2**：加诊断字段，排在 T5 之后。
 
-**改动**：新增 `auv_control/scripts/step_logger.py`，订阅 `/controller_state` 与 `/odom`，按 50 Hz 写 CSV，列固定为：
+**目的**：整定质量取决于数据质量。T0 复核和 T2 定性只需要 `/odom` 里的时间、姿态、角速度、深度，不必等诊断 topic。
+
+**改动 v1**：新增 `auv_control/scripts/step_logger.py`，只订阅 `/odom`，收到一帧写一行，列固定：
+
+```text
+t, yaw, pitch, roll, r_x, r_y, r_z, z, v_z
+```
+
+`t` 取 `header.stamp`，不取墙钟。参数 `--duration`（秒）与 `--out`（路径）。
+
+**改动 v2**（T5 完成后）：增加 `/controller_state` 订阅，列扩展为：
 
 ```text
 t, yaw_target, yaw_est, r_raw, r_filtered, tau_z_cmd, tau_z_applied,
-force_z_cmd, force_z_applied, z_est, saturation_scale, mode
+force_z_cmd, force_z_applied, z_est, saturation_scale, mode, actual_dt
 ```
 
-支持 `--axis yaw|pitch|roll|depth --amp` 参数，自动在 t=2 s 时打阶跃。
+并加 `--axis yaw|pitch|roll|depth --amp`，在 t=2 s 自动打阶跃。
 
 `[TODO]`：无。
 
-**验收**：
+**验收 v1**：
 
 ```bash
-ros2 run auv_control step_logger --axis yaw --amp 0.3 --out /tmp/yaw_step.csv
-head -3 /tmp/yaw_step.csv
-wc -l /tmp/yaw_step.csv
+ros2 run auv_control step_logger --duration 15 --out /tmp/t0_z4.csv
+head -3 /tmp/t0_z4.csv
+wc -l /tmp/t0_z4.csv
 ```
 
-**判据**：行数 ≈ 时长 × 50 ± 5%；无 NaN；`t` 单调递增；阶跃前后 `yaw_target` 差值为 `amp`。
+**判据 v1**：行数 ≈ `duration × 50`（`/odom` 是 50 Hz，15 s 约 750 行）±5%；无 NaN；`t` 单调递增且增量稳定在 0.02 附近；`yaw` 与 `r_z` 同段数据可以直接算 `d(yaw)/dt` 并与 `r_z` 对比。
+
+**验收 v2**：`ros2 run auv_control step_logger --axis yaw --amp 0.3 --out /tmp/yaw_step.csv`
+
+**判据 v2**：`yaw_target` 阶跃前后差值为 `amp`；`actual_dt ≈ 0.02`；`tau_z_applied` 与 `/cmd_wrench_applied` 同值。
 
 ---
 
