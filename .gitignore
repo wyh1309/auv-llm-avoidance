@@ -4,6 +4,8 @@
 build/
 install/
 log/
+logs/
+*.csv
 
 # Word reports ARE tracked: they are the graduation-project deliverables and
 # are worth having backed up on the remote. Only Word's lock/temp files are
