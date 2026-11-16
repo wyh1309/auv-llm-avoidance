@@ -1,8 +1,11 @@
 # Codex 任务单：PID 收尾与二维避障
 
-对象：`git@github.com:wyh1309/graduation_project.git`（`main`，基线 `23581a2`）
+对象：`git@github.com:wyh1309/graduation_project.git`（`main`）
 环境：ROS 2 Humble + Gazebo Fortress（Linux，`source /opt/ros/humble/setup.bash`）
 编写日期：2026-11-14
+最近修订：2026-11-16（第四次，按逐条核验结果改）
+
+**卡片状态标记**（本次修订新增）：标题后标 `[已 commit]` / `[进行中]` / `[已作废]`，**没标的默认未开始**。第三轮修订之后已经看不出哪条还有效，加这一列就是为了解决它。被推翻的旧结论不删，在原处标 `已作废`，当前结论写在它上面。
 
 ---
 
@@ -51,9 +54,13 @@ const double dt = control_period_;   // 永远是 0.02
 
 定时器是 `create_wall_timer`，按**墙钟** 50 Hz 触发；而 `use_sim_time: true` 时 `now()` 读的是**仿真时间**。当 real-time factor 降到 1 以下（复杂场景必然如此），每 20 ms 墙钟时间里仿真只推进了更短的一段，控制器却仍按 0.02 积分——等效积分增益随 RTF 漂移。同一组增益在不同场景表现不同，实验不可复现。T1 修这个。
 
-### 1.4 坑三：模型里没有任何传感器
+### 1.4 坑三：传感器只接了一半
 
-`auv.xacro` 只有 8 推进器、浮力、水动力和 OdometryPublisher。**没有 IMU、没有深度计、没有测距**。控制器现在吃的是 `/odom` 真值，论文 Section III.C 却写着"IMU σ≈0.01、压力深度计、前视声呐"。阶段 C 补上，论文那句话才立得住。
+`auv.xacro` 原本只有 8 推进器、浮力、水动力和 OdometryPublisher。截至 `f4f46b1`，IMU 已接入（`type="imu"`、`update_rate` 100、`/imu/data` 桥接），但**验收未过**：静置时 `angular_velocity.x` 恒 −1.59，而同轴 `/odom` 只有 −0.0006、姿态 `r_x` 全程不动。深度计与水平测距都还没有。
+
+另一处容易搞混的地方：`ignition-gazebo6-imu-system` 与 `ignition-gazebo6-sensors-system` **不是替换关系**。IMU 由 imu-system 发布，sensors-system 只管相机与 `gpu_lidar` 这类渲染传感器。world 里必须两个都在：T6 要前者，T8 的 `gpu_lidar` 要后者。只留 sensors-system 时 `/imu/data` 直接静默，样本数为 0。
+
+控制器现在吃的是 `/odom` 真值，论文 Section III.C 却写着"IMU σ≈0.01、压力深度计、前视声呐"。阶段 C 补上，论文那句话才立得住。
 
 ### 1.5 不可违背的三条
 
@@ -70,11 +77,11 @@ const double dt = control_period_;   // 永远是 0.02
                                           │
 阶段B                    T3 分配器 ── T4 微分滤波 ── T5 诊断topic
                                           │
-阶段C                    T6 IMU ── T7 深度计 ── T8 水平测距
+阶段C      T6 IMU ── T6b 插件共存 ── T7 深度计 ── T8 水平测距
                                           │
-阶段D                       T9 阶跃记录 ── T10 按轴整定  [GATE-1]
+阶段D        T9 阶跃记录 ── T10 按轴整定 ── T10c 速度转向环  [GATE-1]
                                                         │
-阶段E   T10b 最小场景 ── T11 避障骨架 ── T12 APF ── T13 改进APF ── T14 VO ── T15 风险门控
+阶段E   T10b 场景 ── T11 骨架 ── T12 APF(B1) ── T12b APF(B2) ── T13 改进APF(B3) ── T14 VO(B4) ── T15 风险门控(B5)
                                                         │
 阶段F           T16 四场景扩展 ── T17 十指标 ── T18 B1-B5 跑批  [GATE-2]
                                                         │
@@ -84,20 +91,21 @@ const double dt = control_period_;   // 永远是 0.02
 `[GATE-1]`：姿态三轴与深度都通过整定判据，才允许进避障。避障层依赖控制环稳定，否则测出来的是控制问题不是避障问题。
 `[GATE-2]`：B1-B5 跑出完整 CSV 且无 NaN、无中断，才允许把数字写进论文。
 
-### 2.1 实际执行顺序（2026-11-15 二次调整，优先遵守）
+### 2.1 实际执行顺序（2026-11-16 三次调整，优先遵守）
 
 编号只为互相引用，执行顺序按这里：
 
 ```text
-T0（按新判据直接 commit） → T9v1 → T6 IMU → T2 → T1 → T3 → T5 → T9v2 → T4 → T10
+T0（按新判据直接 commit） → T9v1 → T6 IMU → T6b 插件并存 → T2 → T1 → T3 → T5 → T9v2 → T4 → T10 → T10c 速度与转向环
 ```
 
-四处调整的理由：
+五处调整的理由：
 
 1. **T0 不悬置，现在就验收并 commit**。T0 的判据已改成定性（符号翻转 + 角速度收敛），Codex 那一次的观测已经满足这两条。它的交付物是脚本加"yaw 符号链正常"这个结论，不需要 CSV。定量复核（`+0.3` 与 `−0.3` 是否真不对称）另算，不阻塞 T0。
 2. **T9 拆成 v1/v2，v1 不依赖 T5**。原写法让 T9 订阅 `/controller_state`，可那个 topic 由 T5 创建、T5 在阶段 B——按原样提前，T9 会卡在没有 topic 上。v1 只订 `/odom`（时间、姿态、角速度、深度），够 T0 复核和 T2 判定用；v2 等 T5 完成后再加诊断列。
-3. **T6（IMU）提到 T2 之前**。T2 要把 `/odom` 的角速度定性到某个坐标系，最干净的判据是拿 IMU 的机体系角速度做真值对比；靠"让姿态接近水平"做近似已被 T0 证伪（俯仰在 8~15° 振荡）。
+3. **T6（IMU）提到 T2 之前**。T2 要把 `/odom` 的角速度定性到某个坐标系，最干净的判据是拿 IMU 的机体系角速度做真值对比；靠"让姿态接近水平"做近似已被 T0 证伪——开环俯仰恒定停在 −8.1° 的静态配平角上，压不平。
 4. **T1 挪到 T2 之后**。T1 改 dt 会让控制律随之变化，先定死观测量（T2）再改步长，免得两件事混在一起分不清是哪边。
+5. **T6b 紧跟 T6，T10c 插在 T10 之后**。T6b 不产生新结论，但它决定 T2 能不能测：两个插件并存 + 噪声恢复 + 频率回到 100 Hz，才谈得上用 IMU 做真值。T10c 补速度与转向闭环，是阶段 E 的前提——当前 `on_cmd_vel` 只读 `linear.x/y` 乘 `surge_gain` 当开环力发，`angular.z` 根本没被读取，不补这一环，T11 契约里的 `(vx, vy, wz)` 落不了地。
 
 ### 2.2 从实测得到的三条物理事实（2026-11-15）
 
@@ -105,7 +113,7 @@ T0（按新判据直接 commit） → T9v1 → T6 IMU → T2 → T1 → T3 → T
 
 推论：**任何超过 10 s 的开环实验都会浮到接近水面**。定深类实验（T10 的深度整定、T11 起的避障）必须把深度环打开，不能靠"水够深"来兜。
 
-**上浮叠上倾角，还会带出水平漂移。** T9v1 的数据里 `x` 从 0.02360 走到 0.02541（0.06 s，`dx/dt ≈ 0.030 m/s`），同一段 `vx` 报 0.065，两者不等。按 pitch = −8° 做旋转，`0.99 × 0.065 + 0.138 × 0.266 ≈ 0.028`，与 `dx/dt` 吻合——这说明 `/odom` 的 `twist` 是**机体系**速度、`pose` 是世界系。
+**上浮叠上倾角，还会带出水平漂移。** T9v1 的数据里 `x` 从 0.02360 走到 0.02541（0.06 s，`dx/dt ≈ 0.030 m/s`），同一段 `vx` 报 0.065，两者不等。按 pitch = −8° 做旋转，`0.99 × 0.065 − 0.138 × 0.266 ≈ 0.028`，与 `dx/dt` 吻合——pitch 为负时 sinθ 也为负，这一项是减不是加（上一版写成加号，算出来是 0.101，与结论对不上）。这说明 `/odom` 的 `twist` 是**机体系**速度、`pose` 是世界系。
 
 机理：机体倾 −8°，世界 z 方向的净浮力 2.3544 N 在机体系分解出 `2.3544 × sin8° ≈ 0.33 N` 的 x 分量，这个分量把机体往前推。所以开环时看到的"平移"不是推力分配错了，是**一边上浮一边前进**，姿态几乎不变，视觉上就像平动。
 
@@ -120,7 +128,19 @@ T0（按新判据直接 commit） → T9v1 → T6 IMU → T2 → T1 → T3 → T
 - 初版写"yaw 激发俯仰振荡、欠阻尼压不住"，错。
 - 第二版写"以 −1.18°/s 匀速下沉"，也错——那是拿相隔 0.02 s 的两帧外推趋势，两帧里数值不变是必然的。
 
-真实情况是静态平衡：倾斜产生的浮力恢复力矩（约 +0.0065 N·m，方向把 pitch 往 0 拉）与另一个恒定力矩抵消，机体停在非零角上。另一个力矩的来源还没定，候选是上浮时水动力作用点与质心不重合，或浮力/惯性几何有偏移。
+真实情况是静态平衡：整浮力作用在浮心、整重力作用在重心，两者净力几乎抵消但力矩不抵消，因为作用点不同。
+
+按 xacro 的实际几何算（`body_mass` 10.47 kg + 浮力链接 0.01 kg + 8 × 0.19 kg 推进器，合计 12 kg）：
+
+- 推进器 x 坐标之和 = 0.18 + 0.18 + 0.08 + 0.08 − 0.13 − 0.13 − 0.22 − 0.22 = −0.18 m。`urdf2sdf` 把 8 个 fixed joint 集总进 `base_link` 之后，系统重心 x = 0.19 × (−0.18) / 12 = **−2.85 mm**；
+- 推进器 z 坐标之和 = 0.04，再加上浮力链接自身的 0.01 × 0.02，重心 z = **+0.65 mm**；
+- 浮心固定在 (0, 0, 0.02)，于是 r = CoB − CoG = (0.00285, 0, 0.01935)。
+
+由此得：平衡角 tanθ = −0.00285 / 0.01935 → **−8.38°**（实测 −8.1°）；恢复刚度 120.07 × 0.01956 = **2.349 N·m/rad**；**把姿态压平需要的稳态力矩 = 2.349 × sin8.38° ≈ 0.342 N·m**。
+
+上一版写的 0.0065 N·m 是拿**净浮力** 2.3544 N 乘偏置算出来的，差了 50 倍。正确做法是整浮力 120.07 N 与整重力 117.72 N 各自在作用点取矩：净力几乎抵消，力矩不抵消。
+
+**这样一来，"另一个力矩来源"这个问题也关掉了**：来源就是推进器集总造成的重心 x 偏置 2.85 mm，而浮心 x = 0。候选里猜的"水动力作用点偏移"不是主因——Hydrodynamics 按 `base_link` 质心施力，对重心基本不产生力矩。xacro 第 62 行那句"重心刚好在原点"只对未集总的 `base_link` 成立，合并 fixed joint 之后就不成立。
 
 这个静止角不影响 T0 判据，但 **T2 仍然要做**——它要回答的是 `/odom` 的 twist 在哪个坐标系，不是解释这 8°。
 
@@ -139,13 +159,13 @@ T0（按新判据直接 commit） → T9v1 → T6 IMU → T2 → T1 → T3 → T
 - 前视声呐若按机体系水平安装，实际扫描平面会斜约 8°；
 - 论文里"定深平面内水平避障"要写清是机体系水平面还是世界水平面。
 
-先按现有姿态往下做，不必现在纠——T10 姿态环上线后，压平这个倾角只需要约 0.0065 N·m 的持续力矩，pitch 通道 kp=1.0 时对应误差 0.37°，完全压得住。但**T11 之前必须确认这个倾角的来源**（spawn 初始姿态、还是惯性原点偏移），否则没法解释论文里"定深"到底定在哪。
+倾角来源已经定了（上一条的几何推导：推进器集总使重心 x = −2.85 mm，浮心 x = 0），不必再悬着。但**压平它不是"0.37° 误差"那么轻松**：需要 0.342 N·m 的持续力矩，而 pitch 通道现在 `kp = 1.00`、`ki = 0`，纯 P 下的稳态误差是 0.342 / (1.00 + 2.349) = 0.102 rad ≈ **5.85°**，离 T10 的 1° 门槛差得很远。这件事归 T10 处理（给 pitch 加 ki），见 T10 卡。
 
 ---
 
 ## 3 阶段 A：把观测做干净
 
-### T0 建立定深单轴标定基线
+### T0 建立定深单轴标定基线 [已 commit 67a05ad]
 
 **目的**：在干净条件下拿到 yaw 开环响应的可信数据，替代之前近水面、姿态在晃的那组观测。
 
@@ -181,7 +201,7 @@ ros2 topic echo /odom --field pose.pose.orientation
 记录但不作为通过条件：
 
 - roll/pitch 的峰值与振荡周期。
-- 原判据里那条"roll/pitch 全程 < 2°"**作废**。开环给 yaw 力矩，俯仰必然被激发：水平推进器轴心在 z=0.01 m 处偏心，会产生 `τ_y`；而被动恢复刚度只有 2.33 N·m/rad，衰减很慢。实测落在 8~15° 是正常物理现象，**不是模型错误，也不是因为接近水面**——把它当失败条件会让这张卡永远过不了。
+- 原判据里那条"roll/pitch 全程 < 2°"**作废**。但作废的理由要说准：**俯仰不是 yaw 指令激发的**。纯 yaw 分配取 (+, −, −, +)，四个 `τ_y` 分量精确抵消（+0.00707 − 0.00707 + 0.00707 − 0.00707 = 0）。上一版"水平推进器轴心在 z=0.01 m 处偏心所以会产生 `τ_y`"的说法是错的。实测那 8° 是 CoB/CoG 偏置造成的静态配平角（见 2.2 节的几何推导），跟给不给 yaw 力矩无关。拿姿态角上限去判这张卡，等于用一把和被测物理无关的尺子。
 - 这两个数只作记录，留给 T2 解释角速度与 yaw 变化率的偏差，留给 T10 看姿态环的初值。
 
 **关于 2026-11-15 那一次的结论**：
@@ -208,11 +228,22 @@ ros2 topic info /clock          # 看 publisher 数量
 ros2 topic hz /clock            # 至少等 2~3 秒再判断，不要按一下就 Ctrl-C
 ```
 
+**先量 RTF，再决定要不要动这里**：`max_step_size` 0.001 + `real_time_update_rate` 1000，这个模型不大，RTF 很可能本来就贴着 1.0。先跑一次 `ros2 topic hz /odom` 和 `ros2 topic hz /clock`，如果 `actual_dt` 已在 `0.02 ± 0.002` 且不掉帧，本卡降级为预防性修复，可以往后排；真正要紧的是 T8 的 lidar 渲染上线之后和 T18 跑批时。
+
+还要补一句 §1.3 漏掉的：RTF 掉下来影响的不只是 I 项的等效增益。仿真时间里的控制频率本身会变成 `50 × RTF` Hz，P/D 的离散带宽跟着一起变。
+
 **改动**：
 
-1. `on_odom` 里改记 `msg->header.stamp`，并在下一次回调算 `dt = stamp − last_stamp`。
+1. 先明确 `dt` 的权威来源：**用 odom 两帧 `header.stamp` 之差**，定时器周期只作为钳位上下界的基准。两者在 50 Hz 对齐时相等，断流或抽帧时不等——以 odom 为准，因为 PID 的输入就是 odom。
 2. `dt` 钳位到 `[0.5 × control_period_, 3 × control_period_]`，防止断流恢复时出现过大步长。
-3. 定时器从 `create_wall_timer` 换成 `create_timer`（跟随 ROS 时钟，`use_sim_time=true` 时即仿真时钟）。
+3. **不要在 `rclcpp::Node` 上找 `create_timer` 成员——Humble 没有。** `node.hpp` 里只有 `create_wall_timer`。要跟随仿真时钟，得用自由函数：
+
+```cpp
+timer_ = rclcpp::create_timer(this, get_clock(),
+  rclcpp::Duration::from_seconds(control_period_),
+  std::bind(&DepthAttitudeController::on_timer, this));
+```
+
 4. 超时判断继续用 `now()` 与 `last_odom_time_` 比较，但 `last_odom_time_` 取 odom 的 header 时间戳而不是 `now()`。
 5. 把实际 `dt` 输出到诊断 topic（字段见 T5 的 `actual_dt`）。
 
@@ -240,7 +271,7 @@ ros2 topic echo /controller_state --once  # 看 actual_dt
 
 **目的**：把"力矩与角速度方向不一致"定性。**这一步只做测量和判定，不改控制律，也不改增益。**
 
-**前置**：T6（IMU）必须先做完。没有 IMU 就没有机体系角速度的真值，只能靠"把姿态压平"做近似——T0 已经证明开环 yaw 下俯仰在 8~15° 振荡，压不平。
+**前置**：T6 与 T6b 都必须先做完——不只是"有 IMU"，而是"IMU 静置时的角速度已经可信"。T0 也证明了开环压不平姿态：俯仰恒定停在 −8.1°，那是静态配平角而不是振荡，所以"把姿态压到接近水平再近似"这条路走不通。
 
 **方法**（不依赖姿态水平，任何姿态都成立）：
 
@@ -249,7 +280,7 @@ IMU 的 `angular_velocity` 是严格机体系量，拿它当参照，取同一�
 - 三轴都吻合（差 < 0.02 rad/s）→ `/odom` 也是机体系，T4 不用加旋转。
 - `/odom` 与 IMU 差一个随姿态变化的旋转量（即 `ω_odom = R(φ,θ,ψ) · ω_imu`）→ `/odom` 是世界系，T4 必须加反旋转。
 
-**改动**：新增 `auv_control/src/odom_probe.py`，同时订阅 `/imu/data` 的 `angular_velocity` 与 `/odom` 的 `twist.angular`，按时间戳对齐写 CSV，列固定：
+**改动**：**不要新建 `odom_probe.py`**。`imu_odom_compare.py` 已经做了按时间戳配对（±15 ms）并写出三列 diff，缺的只是姿态列和 `ψ̇` 的统计量。在它上面扩列，避免两个脚本并存、口径各自漂。扩列后固定为：
 
 ```text
 t, yaw, pitch, roll,
@@ -266,10 +297,14 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 # 给一段 yaw 力矩把姿态搅起来，让俯仰明显非零，同时记录
 timeout 8 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
   "{torque: {z: 0.3}}"
-ros2 run auv_control odom_probe --ros-args -p duration:=15.0 -p out:=/tmp/probe.csv
+ros2 run auv_control imu_odom_compare --ros-args -p duration:=15.0 -p out:=/tmp/probe.csv
 ```
 
 **判据**：
+
+先过一条**有效性门槛**，否则结论恒真：静态姿态下 `ω ≈ 0`，机体系与世界系两种假设算出来的 diff 都是 0，"三轴 < 0.02 rad/s"会无条件通过，那不构成证据。所以要求这段记录里 `r_odom_z` 的均方根 > 0.1 rad/s、且 `pitch` 非零，否则本次测量作废、重测。
+
+满足前提后，区分度来自 `diff_x ≈ −sinθ · ψ̇`。pitch = −8° 只给出 0.14 ψ̇ 的分辨力，逐帧比会被噪声淹掉，取窗口均值。
 
 | 观测 | 结论 | 下一步 |
 |---|---|---|
@@ -284,6 +319,8 @@ ros2 run auv_control odom_probe --ros-args -p duration:=15.0 -p out:=/tmp/probe.
 ### T2b 执行顺序说明：IMU 卡片提前
 
 T6 是 IMU，编号在阶段 C，但按 2.1 节的顺序，**它必须排在 T2 之前**。具体改法见 T6 那一节，这里只记顺序，不重复内容。
+
+T6b（插件共存与噪声恢复）同样排在 T2 之前：IMU 数据得先可信，才谈得上拿它当参照去判 `/odom` 的坐标系。
 
 ---
 
@@ -302,18 +339,22 @@ thrusts *= scale;
 
 **改动**：
 
-1. 改为优先级加权：`force.z` 与三轴力矩为高优先级，`force.x/y` 为低优先级。饱和时先牺牲低优先级分量。
-2. 新增发布 `/cmd_wrench_applied`（实际施加的六维 wrench）与 `/thrust_saturation` 保持不变。
+先分清两件不要混的事：**加权伪逆**（给六个通道不同权重求逆）和**饱和处理**（限幅之后怎么缩）是两个独立环节，本卡只动后者。
 
-`[TODO]`：优先级权重（建议 x/y 权重 0.5，z 与力矩 1.0）由人定，写进参数而不是硬编码。
+1. 饱和处理按通道分组缩放，不用全局等比。分配矩阵接近块分离：水平四推 (T1, T2, T7, T8) 主要出 `{Fx, Fy, Mz}`，垂四推 (T3, T4, T5, T6) 只出 `{Fz, Mx, My}`，交叉项仅 ±0.007。所以让两组各算各自的 `scale`，比全局 0.5 权重更干净、也更好解释，不会让一组把另一组拖下水。
+2. 新增发布 `/cmd_wrench_applied`（实际施加的六维 wrench），`/thrust_saturation` 保持。
+
+`[TODO]`：两组的缩放顺序（先保深度姿态组再削水平组，还是反过来）由人定，写进参数而不是硬编码。
 
 **验收**：
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
   world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+# 符号别搞反：控制器实际用的是 -net_buoyancy_，配平量是 −2.3544
+# 给正值等于把净浮力加倍，饱和测试的结果会被这条误导
 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
-  "{force: {z: 2.3544}, torque: {z: 5.0}}"
+  "{force: {z: -2.3544}, torque: {z: 5.0}}"
 ros2 topic echo /cmd_wrench_applied
 ros2 topic echo /thrust_saturation
 ```
@@ -381,7 +422,7 @@ ros2 topic echo /controller_state --once
 
 ## 5 阶段 C：补感知
 
-### T6 加 IMU
+### T6 加 IMU [进行中 f4f46b1 未验收]
 
 **执行顺序**：按 2.1 节，本卡**提前**到 T0 之后、T2 之前做。没有它 T2 判不了。
 
@@ -392,6 +433,7 @@ ros2 topic echo /controller_state --once
 1. `auv.xacro` 在 `base_link` 下加 `type="imu"` 传感器，`update_rate` 100，`<topic>imu/data</topic>`。
 2. 噪声参数做成 xacro property，默认 `σ_gyro = σ_accel = 0.01`。
 3. `gz_thruster_bridge.yaml` 加 `ignition.msgs.IMU ↔ sensor_msgs/msg/Imu`，`GZ_TO_ROS`。
+4. world 里 `ignition::gazebo::systems::Imu` 与 `ignition::gazebo::systems::Sensors` **两个都要在**。IMU 由前者发布，后者只管 `gpu_lidar` 这类渲染传感器。把 `Imu` 换成 `Sensors` 之后 `/imu/data` 直接没有 publisher，样本数为 0。
 
 `[TODO]`：噪声 sigma 的最终值按论文写的 0.01 保持，跑出来若影响整定再调，调了同步改论文。
 
@@ -412,17 +454,54 @@ ros2 topic echo /imu/data --once --field orientation
 
 ---
 
-### T7 加深度计
+### T6b 恢复插件共存与噪声（把 T6 的验收补完）
 
-**目的**：控制器不再依赖 `/odom` 的真值 z。论文写着有压力深度计，代码里必须有。
+**目的**：T6 的接入已经提交（`f4f46b1`），但验收没过；而且后来为了排查，工作区把配置改坏了：world 里的 `Imu` 被换成 `Sensors`、xacro 的噪声块整段删掉、`update_rate` 从 100 降到 50。这三处都与 T6 判据直接冲突，先恢复，再谈角速度异常。
 
 **改动**：
 
-1. `auv.xacro` 加一个 `type="depth"` 或 `type="air_pressure"` 传感器（Fortress 可用 `air_pressure` 折算深度），输出 `/depth_sensor`。
-2. 桥接到 `sensor_msgs/msg/FluidPressure` 或 `std_msgs/msg/Float64`。
+1. world 同时保留 `Imu` 与 `Sensors` 两个 system。
+2. `auv.xacro` 恢复 `σ_gyro = σ_accel = 0.01` 的噪声块，`update_rate` 回到 100。
+3. `git diff` 确认这三处之外没有别的残留改动。
+
+**判据**：
+
+- `/imu/data` 有 publisher 且频率 ≥ 95 Hz。
+- 静置三轴角速度绝对值 < 0.05 rad/s。
+- 静置 `linear_acceleration.z` 落在 9.6–9.8（说明传感器本身在工作）。
+
+**已知现象与当前判读**：静置时 `angular_velocity.x` 恒 −1.59（≈ −π/2），而同轴 `/odom` 只有 −0.0006、`r_x` 全程 ±0.0001。静止刚体不可能有 1.59 rad/s，因此这是假值。
+
+已排除的：桥接（绕过 bridge 直读 Gazebo 原始话题仍是 −1.59）、噪声（σ 0.01 造不出 1.59）、姿态安装（orientation 换算得 roll 0.0058° / pitch −8.11° / yaw 2.33°，与静态配平角一致）、双 system 重复更新（world 里本来就只有一个 `Imu`）。
+
+**下一步只做一条对照实验**，不要再拆成多次改配置：在同一个 world 里临时加一个 `static` 的 box 模型，挂一个参数与 auv 完全一致的 imu sensor，`Imu` system 不动，静置 3 s 读它。
+
+- box 也报 −1.59 → 是环境或 system 层的问题，与 AUV 模型无关，转去查 Fortress 的 Imu system 实现；
+- box 正常 → 是 auv 的 sensor 挂载点或 xacro 生成结果的问题，把 `ros2 run xacro xacro src/auv_description/urdf/auv.xacro > /tmp/auv_gen.urdf` 生成后的 `<sensor>` 段原样打出来核对。
+
+`[VERIFY]`：结论由人看完数据拍板。没有对照实验之前，不许继续调传感器参数。
+
+---
+
+### T7 加深度计（用带噪真值模拟，不用 air_pressure）
+
+**目的**：控制器不再依赖 `/odom` 的真值 z；论文写着有压力深度计，代码里必须有一个同口径的输入。
+
+**先给结论：`air_pressure` 这条路物理上不成立，别走。**
+
+Fortress 没有 `type="depth"`。`air_pressure` 插件机器上有，Humble 的 bridge 也支持 `FluidPressure`，但 gz 的 AirPressureSensor 算的是**标准大气随高度**的压强，约 0.12 hPa/m；水下静压约 98 hPa/m。拿 `z = p/(ρg)` 配 ρ=1000 去折算，量级会错约 800 倍。
+
+`altimeter` 看着像出路，但 Humble 的 `ros_gz_bridge` 的 convert 里没有 Altimeter（只有 BatteryState / CameraInfo / FluidPressure / Image / IMU / Joy / LaserScan / Magnetometer / NavSat / PointCloudPacked）。
+
+所以本卡改成**用 `/odom` 的 z 叠噪声与偏置，按压力深度计的口径发布**，论文里诚实写"以带噪真值模拟压力深度计"。这是仿真里的常规做法，比用一个模型不对的传感器诚实。
+
+**改动**：
+
+1. 新增 `auv_control/scripts/depth_sensor_sim.py`：订阅 `/odom`，取 `pose.position.z`，叠加白噪声 σ_z（默认 0.01 m）、常值偏置 b_z（默认 0），再用一阶低通模拟传感器带宽（默认 5 Hz）。
+2. 发布 `/depth_sensor`（`sensor_msgs/msg/FluidPressure`），按 `p = p_atm + ρ g (z_surface − z)` 换算，让下游看到的是真实口径而不是裸 z。
 3. 控制器增加 `depth_source` 参数：`odom` / `sensor`，默认 `sensor`。
 
-`[TODO]`：折算公式 `z = p/(ρg)`（含大气压偏置）由人确认符号与基准面。
+`[TODO]`：σ_z、b_z、带宽，以及控制器从 FluidPressure 反解 z 的基准面由人定，写进参数文件。
 
 **验收**：
 
@@ -434,7 +513,13 @@ ros2 launch ... spawn_z:=-3.0    # 读一次
 ros2 launch ... spawn_z:=-4.0    # 读一次
 ```
 
-**判据**：三档读数随设定深度单调变化，且与 `spawn_z` 的偏差 < 0.05 m；静止时读数抖动标准差 < 0.01 m。
+**判据**：
+
+- 三档读数随设定深度单调变化，与 `spawn_z` 偏差 < 0.05 m；
+- 静止时抖动标准差 < 0.02 m（σ_z 0.01 经 5 Hz 低通后应更小）；
+- 把 σ 置 0 时读数等于精确 z，用来验证换算链路本身没错。
+
+**不做**：不引用 `air_pressure`；论文里不写"物理压力计"，只写在仿真里用带噪真值模拟。
 
 ---
 
@@ -444,7 +529,7 @@ ros2 launch ... spawn_z:=-4.0    # 读一次
 
 **改动**：
 
-1. `auv.xacro` 加 `type="gpu_lidar"`，`<horizontal><samples>360</samples><min_angle>-π</min_angle><max_angle>π</max_angle></horizontal>`，垂直方向只留 1 线（`<vertical><samples>1</samples>`），量程 `min 0.2 / max 10.0`，`update_rate` 10。
+1. `auv.xacro` 加 `type="gpu_lidar"`，`<horizontal><samples>360</samples><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal>`，垂直方向只留 1 线（`<vertical><samples>1</samples>`），量程 `min 0.2 / max 10.0`，`update_rate` 10。SDF 里的角度要写数值，`-π` 这种符号解析不了；另外 `[−π, π]` 上取 360 个采样首尾会重复，要 360 条互异射线应把 `max_angle` 取到 `π − 2π/360`。
 2. 桥接 `ignition.msgs.LaserScan ↔ sensor_msgs/msg/LaserScan`。
 3. 传感器装在 `base_link` 的 x 前向、z 略高于中心处，位置写进注释。
 
@@ -463,11 +548,13 @@ ros2 topic echo /scan --once --field ranges
 - 在 AUV 正前方 1.0 m 放一个 0.3 m 直径圆柱，对应角度的 `ranges` 读数 = 1.0 ± 0.05 m。
 - `ranges` 长度 = 360。
 
+**风险（必须在本卡验，别留到 T18）**：`gpu_lidar` 走 ogre2 渲染，`headless:=true` 时需要 EGL/GPU 上下文。没有可用 GPU 时 `/scan` 会是空的，而仿真本身不报错。先跑一次 headless 确认有数据，再谈后面的跑批。
+
 ---
 
 ## 6 阶段 D：整定
 
-### T9 阶跃测试记录器
+### T9 阶跃测试记录器 [v1 已 commit b76bb6a 验收 fe9ea12，v2 未开始]
 
 **执行顺序**：按 2.1 节，本卡分两步，都提前。**v1 不依赖 T5**，因为 `/controller_state` 那时还不存在。
 
@@ -522,7 +609,13 @@ wc -l /tmp/t0_z4.csv
 
 **改动**：只改 `controller.yaml`，每次一个轴，记录改动前后对比。
 
-`[TODO]`：新增益由人根据 T9 的 CSV 定，Codex 不自己选。
+**pitch 这一轴有结构性问题，先处理再整定**：静态配平需要 0.342 N·m 的持续力矩（推导见 §2.2）。当前 `kp = 1.00, ki = 0`，纯 P 的稳态误差 = 0.342 / (1.00 + 2.349) ≈ 0.102 rad = **5.85°**，离 1° 门槛差得远；要纯 P 达标得把 `kp` 提到 17.3 以上，那会把带宽推到噪声上。所以 pitch 必须加 `ki`，让积分项吃掉这个常值偏置。
+
+`out_max: 6.0` 是够的：垂四推能给出的 `τ_y` 上限约 7.0 N·m（T3/T4 在 x=0.08、T5/T6 在 x=−0.13，各 16.7 N），6.0 留了余量。
+
+roll 不受影响——推进器在 y 方向对称，浮心 y 与重心 y 都是 0，没有静态横滚力矩。depth 也没问题，`ki 0.5` 已经在，`kp 13.2 / kd 23.76` 对应 ζ≈0.9、ts≈4.4 s。
+
+`[TODO]`：新增益由人根据 T9 的 CSV 定，Codex 不自己选。pitch 的 `ki` 初值建议 0.05，与 yaw 同量级。
 
 **判据**（判定门槛，第一轮按此判，之后按实际调整并写进 commit）：
 
@@ -538,6 +631,32 @@ wc -l /tmp/t0_z4.csv
 **产出**：`docs/week8/pid_tuning_table.md`，四个通道各一张表：初值、终值、稳态误差、超调、调节时间、对应 CSV 路径。
 
 `[GATE-1]`：四行全部达标才进阶段 E。
+
+---
+
+### T10c 速度与转向闭环（阶段 E 的硬前提）
+
+**目的**：现在 `on_cmd_vel` 只读 `linear.x / linear.y`，各自乘 `surge_gain = 50`、`sway_gain = 50` 直接当力发出去；`angular.z` **完全没被读取**。也就是说 `/cmd_vel` 目前是一条开环力指令：稳态下力与速度是平方根关系（`F ≈ k v²`），策略输出的 0.56 m/s 对应不到一个确定的力，而且五个策略都没法转向。T11 契约里的 `(vx, vy, wz)` 在当前控制器上落不了地。
+
+**改动**（只动控制器与配置，不动 URDF）：
+
+1. surge / sway 改成速度闭环：`error = v_cmd − v_meas`，`v_meas` 取 `/odom` 的 `twist.linear.x/y`（机体系，T2 已确认），PID 输出映射到 `force.x/y`。前馈项用 `F ≈ k_f v + k_q v|v|`，`k_f`、`k_q` 由水动力系数 `xDotU = −1.2`、`xUabsU = −15.3` 反推。
+2. yaw rate 模式：读 `angular.z`，与 `r_z` 做 PI，输出 `torque.z`；现有 yaw 角度律保留，用参数 `yaw_mode: angle | rate` 切换。
+3. 两者都走 `controller.yaml`，不许写死。
+4. 新增 `v_max` 参数，超限钳位并置饱和标志（阈值由 T11 定）。
+
+`[TODO]`：`k_f`、`k_q`、速度环 PID、`yaw_mode` 默认值由人定。
+
+**验收**：`/cmd_vel` 给阶跃 `vx = 0.3`，记录 `v_meas` 稳定值；给 `wz = 0.3`，记录 `r_z` 稳定值。
+
+**判据**：
+
+- `vx` 稳态误差 < 0.05 m/s、调节时间 < 8 s；
+- `wz` 稳态误差 < 0.05 rad/s；
+- 指令置 0 后 `v_meas` 收敛到 0，不是继续漂；
+- `saturation_scale` 全程 ≥ 0.9。
+
+**为什么必须排在 T11 之前**：T12–T14 的验收写成"到达目标 1 m 内""碰撞率为 0"，这些只有在速度可控时才成立。跳过这一环直接做避障，测出来的是"策略输出了但机器没照做"，不是方法之间的差异。
 
 ---
 
@@ -560,6 +679,18 @@ wc -l /tmp/t0_z4.csv
 
 - **所有策略只输出机体系速度修正，不直接写力矩**。力矩由控制器负责。
 - **只做水平面**：所有距离和视线向量取 x-y 投影，忽略 z。
+
+**五配置定义（B1–B5，T18 依赖这张表）**
+
+| 配置 | 名称 | 构成 | 与上一档的差别 |
+|---|---|---|---|
+| B1 | 朴素 APF | 固定阈值斥力 + 引力 | 基线 |
+| B2 | APF + 动态接近项 | B1 + 沿视线的接近速度 `v_r·u_los` 进斥力 | 只多这一项 |
+| B3 | 改进 APF | B2 + GNRON（目标附近斥力按 `distance_to_goal` 缩放） | 只多 GNRON |
+| B4 | VO | 速度障碍锥 + 锥外最近可行速度 | 换方法，不是 APF 的叠加 |
+| B5 | 风险门控 | B3 与 B4 按 `R(t)` 切换 + 云端降频 | 多一层调度 |
+
+B2 此前没有定义（T12–T15 只写了 B1/B3/B4/B5，而 T18 的判据里出现了 B2−B1）。现在按上表定死：B2 = B1 加接近速度项，B3 = B2 加 GNRON。这样 B2−B1 只差一项、B3−B2 只差一项，消融是干净的。
 
 ### T10b 最小可用场景（阶段 E 的入口，必须先做）
 
@@ -587,6 +718,8 @@ ros2 topic echo /scan --once --field ranges
 ### T11 避障节点骨架 + 策略接口
 
 **目的**：先把接口和一成不变的骨架落地，策略留空。
+
+**前置**：T10c 必须先完成。当前 `/cmd_vel` 还是开环力指令，`angular.z` 没被读取，策略输出的 `wz` 无处可去。
 
 **改动**：
 
@@ -636,20 +769,31 @@ ros2 topic echo /avoidance_state --once
 
 ---
 
-### T13 改进 APF（B3：GNRON + 接近速度）
+### T12b APF 加动态接近项（B2）
 
-**目的**：修掉朴素 APF 的两个经典失效——目标附近被困、动态障碍来不及。
+**目的**：B1 只看距离，看不到相对速度，对迎面来的障碍反应慢一拍。这一档只补这一项。
 
-**改动**：在 `NaiveApf` 基础上只加两项：
+**改动**：在 `NaiveApf` 基础上加沿视线的接近速度项：`v_r·u_los` 计入斥力，迎面时提前加大、远离时减弱。
 
-1. GNRON：目标附近斥力按 `distance_to_goal` 缩放，避免目标在障碍阴影里时被斥力推开。
-2. 沿视线的接近速度项：`v_r·u_los` 计入斥力，迎面来的障碍提前加大斥力。
+`[TODO]`：该权重由人定。
 
-`[TODO]`：两项的增益与缩放指数由人定。
+**验收**：同 T12 场景。
+
+**判据**：B2 的 `d_min` 不低于 B1；窄通道场景下停滞点比 B1 更靠后或能通过。其余表现应与 B1 接近——若 B2 明显改变了静态场景的表现，说明这一项实现超范围了，回头查，别顺手把 GNRON 也加进去。
+
+---
+
+### T13 改进 APF（B3：只加 GNRON）
+
+**目的**：修掉"目标躲在障碍阴影里时被斥力推开"这个经典失效。接近速度项已经在 T12b 做完，本卡只加 GNRON。
+
+**改动**：在 B2 的实现上只加 GNRON：目标附近的斥力按 `distance_to_goal` 缩放。
+
+`[TODO]`：缩放指数由人定。
 
 **验收**：同 T12 场景（T10b 的 `auv_scene_obstacle`），另加 T10b 的 `auv_scene_channel`。
 
-**判据**：B3 与 B1 在同一场景下对比，B3 的 `d_min` 不减（不更危险）且成功率不低于 B1；在窄通道场景 B3 必须能通过而 B1 不能（这是 B3 存在的理由，若做不到说明实现不对）。
+**判据**：B3 与 B2 对比，`d_min` 不减、成功率不低于 B2；窄通道场景 B3 必须能通过而 B1/B2 不能——这是 GNRON 存在的理由，做不到说明实现不对。
 
 ---
 
@@ -688,6 +832,8 @@ R = w_d · [1 − d_min/d_safe]+
    - `R > R_hi` 且持续 `tau_dwell` → 进 avoidance；`R < R_lo` → 回 cruise（滞回）。
    - 仅 `R < R_cloud` 时允许向上游请求云端（本任务只置一个 `/cloud_admit` 布尔量，不真的发 HTTP）。
    - `σ(t) = σ_b(t)(1 + κR)`，`σ_b(t) = σ0 e^(−γt)`。
+
+**R 与 σ 是循环依赖，实现里必须定死**：R 含 `[|e| − σ]+`，而 σ 又含 R。统一规定**用上一拍的 R 计算本拍的 σ**，上一拍不存在时 R 取 0。不写这一条，每个人写出来的都不一样，实现时还会卡住。
 3. `N_switch` 在 `/avoidance_state` 里累计。
 
 `[TODO]`：`w_d, w_v, w_e, R_hi, R_lo, R_cloud, tau_dwell, κ, σ0, γ` 全部由人定。这些是论文里的参数表，必须人定后写进论文 Section IV。
@@ -695,9 +841,11 @@ R = w_d · [1 − d_min/d_safe]+
 **验收**（不需要真实避障，先验门控逻辑）：
 
 ```bash
-# 构造 C++ 单元测试，喂 R 序列，验证滞回与 N_switch
-ros2 run auv_control test_risk_gate
+# 写成 ament_add_gtest 目标，不是 ros2 run 的裸可执行
+colcon test --packages-select auv_control --ctest-args -R risk_gate
 ```
+
+`CMakeLists.txt` 里加 `ament_add_gtest(test_risk_gate test/test_risk_gate.cpp)` 并配好 `ament_target_dependencies`。现在 `CMakeLists.txt` 一个测试目标都没有，也没有 `ament_lint_auto`，要一并补上。
 
 **判据**：
 
@@ -739,7 +887,7 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 CR, d_min, SR, L, T, E, N_switch, N_cloud, RMSE, SAT
 ```
 
-十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 用 `thruster_i/thrust` 的实际推力平方和，不是指令值。
+十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
 
 `[TODO]`：`N_cloud` 在还没有 LLM bridge 时先由 `/cloud_admit` 的上升沿计数代替，T19 接上后改为真实请求数，换的时候不要改列名。
 
@@ -753,9 +901,16 @@ CR, d_min, SR, L, T, E, N_switch, N_cloud, RMSE, SAT
 
 **目的**：把 Table I 填满。
 
-**改动**：新增 `scripts/run_matrix.sh`，循环 5 配置 × 4 场景 × 5 重复，落盘 `results/matrix_YYYYMMDD.csv`。
+**改动**：新增 `scripts/run_matrix.sh`，循环 5 配置 × 4 场景 × N 重复，落盘 `results/matrix_YYYYMMDD.csv`。
 
-`[TODO]`：随机种子固定值由人定；每个配置跑 5 次的依据要能说清。
+**重复次数先说清楚**：这个仿真是确定性的，唯一的随机源是 IMU 噪声——而 T6b 之前噪声还被整段删掉过。在确定性仿真里跑 5 次，得到的是 5 份相同数据，`固定种子 + 跑 5 次` 这两条要求本身互相矛盾。
+
+两条路二选一，由人定：
+
+- **要统计意义**：给每次运行注入明确的随机源（初始位姿 ±0.1 m / ±2° 抖动、噪声种子按 run index 派生），重复次数才成立，也才谈得上均值与方差；
+- **不要统计意义**：每个（配置，场景）只跑 1 次，明确写"确定性仿真所以不重复"，把省下来的时间用在场景扩展上。
+
+`[TODO]`：选哪条路由人定；若选前者，抖动范围与种子派生规则一并写进 `scenario_table.md`。
 
 **验收**：
 
@@ -810,9 +965,12 @@ colcon build --symlink-install --packages-select auv_control auv_description
 git diff --check
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
   world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+# 控制器冒烟：大部分卡改的都是控制器，只跑 false 挡不住回归
+ros2 launch auv_description gazebo_auv_fortress.launch.py \
+  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true headless:=true
 ```
 
-第三条能正常起、无报错、无 NaN 警告，才算可提交。
+前三条能正常起、无报错、无 NaN 警告，第四条能起且 `/cmd_wrench` 有输出，才算可提交。
 
 ### 10.3 不许做的事
 
@@ -840,10 +998,11 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 
 如果只有一天时间，按这个顺序：
 
-1. **T9 记录器**——没有 CSV，后面所有定量结论都站不住。`ros2 topic echo` 抓文本只能看方向。
-2. **T0 符号验证**——只验"符号跟着翻、角速度收敛"两条，不再要求姿态水平。
-3. **T1 控制步长**——RTF 一掉等效增益就漂，阶跃数据全对不准。
-4. **T6 + T2**（IMU + frame 判定）——决定 T4 要不要加坐标变换。
-5. **T3 分配器优先级**——这条能解释掉"力矩掉了角速度还在"。
+1. **T6b 恢复插件与噪声**——world 里的 `Imu` 被换成了 `Sensors`、噪声被整段删掉、频率降到 50，现在 `/imu/data` 根本没有数据。不先恢复，后面全在空跑。
+2. **T9 记录器**——没有 CSV，所有定量结论都站不住。`ros2 topic echo` 抓文本只能看方向。
+3. **T0 符号验证**——只验"符号跟着翻、角速度收敛"两条，不再要求姿态水平。
+4. **T6 对照实验 + T2**（box 对照 + frame 判定）——决定 T4 要不要加坐标变换。
+5. **T3 分配器分组缩放**——这条能解释掉"力矩掉了角速度还在"。
+6. **T10c 速度与转向环**——不做这一环，阶段 E 五个策略既没法转向，也没法按速度验收。
 
-T7/T8（深度计、测距）是论文口径的前提，T10b 之后才是避障。**不要跳过 GATE-1 直接做避障**——控制环不稳时做的避障实验，测出来的是控制缺陷，不是方法差异。
+T1 先量 RTF 再决定要不要做（RTF 若本来就贴 1.0，它是预防性修复）。T7/T8（深度计、测距）是论文口径的前提，T10b 之后才是避障。**不要跳过 GATE-1 直接做避障**——控制环不稳时做的避障实验，测出来的是控制缺陷，不是方法差异。
