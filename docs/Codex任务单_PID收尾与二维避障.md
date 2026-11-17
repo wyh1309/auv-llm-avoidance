@@ -518,7 +518,7 @@ ros2 topic echo /imu/data --once --field orientation
 
 1. world 同时保留 `Imu` 与 `Sensors` 两个 system。**注意：这是为 T8 的 `gpu_lidar` 准备的，与本故障无关**，不要当成修复手段（理由见下面"补一条排除项"）。
 2. `auv.xacro` 恢复 `σ_gyro = σ_accel = 0.01` 的噪声块，`update_rate` 回到 100。
-3. 这三处的实验残留现在在 `stash@{0}`（`t6 debug configs`）里，不在工作区。开工前先确认 `git status` 干净、`git log -1` 是 `a05cb3b`，不要把 stash 直接 pop 回来——里面是把配置改坏的那一版。
+3. 这三处的实验残留现在在 `stash@{0}`（`t6 debug configs`）里，不在工作区。开工前先确认 `git status` 干净、`git log -1` 是 `31678e9` 或更新，不要把 stash 直接 pop 回来——里面是把配置改坏的那一版。
 
 **判据**：
 
@@ -1079,6 +1079,23 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 ```
 
 前三条能正常起、无报错、无 NaN 警告，第四条能起且 `/cmd_wrench` 有输出，才算可提交。
+
+### 10.2b 两个会话并行时的分工（2026-11-16 新增）
+
+T2 与 T6b 可以并行，但它们**共用一个工作区和一条 `main`**，不加约束会互相覆盖。规矩：
+
+| | T2 | T6b |
+|---|---|---|
+| 可以改 | `scripts/imu_odom_compare.py`、`docs/week8/odom_frame_finding.md` | `urdf/auv.xacro`、`worlds/*.sdf`、`docs/week8/imu_gyro_fault.md` |
+| 禁止碰 | 任何 `auv_description` 下的文件 | `scripts/imu_odom_compare.py` |
+| 日志落盘 | `logs/t2_*` | `logs/t6b_*` |
+
+两条额外规矩：
+
+1. **`imu_odom_compare.py` 归 T2 独占。** T6b 验收静置角速度时**不要**用这个脚本（它正在被 T2 改),用 `ros2 topic echo /imu/data --once` 或 `ros2 topic hz` 就够——T6b 的判据只要频率、三轴量级、`a_z` 区间，不需要配对 CSV。
+2. **谁先提交谁先 push，后提交的先 `git pull --rebase` 再 push。** 两张卡的改动集不相交，rebase 不会冲突。**不许用 `git push --force`**。
+
+同时跑仿真要注意:两个会话各自 `ros2 launch` 会抢同一个 Gazebo 的 transport 端口和同名 model。**同一时刻只能有一个会话在跑仿真**，另一个这时做纯代码改动或读数据。谁要起仿真，先在对话里说一声。
 
 ### 10.3 不许做的事
 
