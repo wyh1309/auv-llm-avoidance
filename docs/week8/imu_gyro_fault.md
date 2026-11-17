@@ -87,7 +87,9 @@ seq: 669   orientation { x: 0.0012130  y: -0.0705243  z: 0.0164612  w: 0.9973735
 
 - `ign topic -i -t /imu/data` 只有 1 个 publisher。
 - 原始 `header.stamp` 连续为 `5.650, 5.660, ... 5.840 s`，间隔 `0.010 s`，
-  因此不是重复发布；ROS 侧按墙钟观察到的约 395 Hz 是 RTF/墙钟口径造成的虚高。
+  因此不是重复发布，sim-time 频率是约 100 Hz。ROS 侧按墙钟观察到的约 395 Hz
+  不能由重复 publisher 解释；本次测得 RTF 小于 1，也不能归因于 RTF>1，仍需把
+  `ros2 topic hz` 的墙钟统计与 bridge 调度单独复核。
 - 同段 `/world/auv_underwater/stats` 的 20 个样本：RTF 均值 `0.7994`，范围
   `0.5269–1.0324`。sim-time 频率仍为约 100 Hz。
 - 恢复原模型后，在 spawn 后约 4 s 的静置窗口（sim-time `2.12–2.31 s`）抓取 20
