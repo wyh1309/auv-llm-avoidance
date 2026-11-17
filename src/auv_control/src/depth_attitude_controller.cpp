@@ -71,9 +71,8 @@ public:
     cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
       "/cmd_vel", 10,
       std::bind(&DepthAttitudeController::on_cmd_vel, this, std::placeholders::_1));
-    timer_ = create_wall_timer(
-      std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::duration<double>(control_period_)),
+    timer_ = rclcpp::create_timer(
+      this, get_clock(), rclcpp::Duration::from_seconds(control_period_),
       std::bind(&DepthAttitudeController::on_timer, this));
 
     RCLCPP_INFO(get_logger(), "PID framework ready; publishing /cmd_wrench");
@@ -99,7 +98,12 @@ private:
     z_ = pose.position.z;
     z_rate_ = twist.linear.z;
     angular_rate_ = {twist.angular.x, twist.angular.y, twist.angular.z};
-    last_odom_time_ = now();
+    const rclcpp::Time odom_time(msg->header.stamp);
+    if (have_odom_stamp_) {
+      odom_dt_ = (odom_time - last_odom_time_).seconds();
+    }
+    last_odom_time_ = odom_time;
+    have_odom_stamp_ = odom_time.nanoseconds() > 0;
     have_odom_ = true;
   }
 
@@ -121,7 +125,10 @@ private:
       return;
     }
 
-    const double dt = control_period_;
+    const double min_dt = 0.5 * control_period_;
+    const double max_dt = 3.0 * control_period_;
+    const double dt = std::clamp(odom_dt_, min_dt, max_dt);
+    RCLCPP_DEBUG(get_logger(), "actual_dt=%.6f s (raw odom dt=%.6f s)", dt, odom_dt_);
     wrench.force.x = surge_gain_ * surge_command_;
     wrench.force.y = sway_gain_ * sway_command_;
     wrench.force.z = -net_buoyancy_ + depth_pid_.update(desired_z_ - z_, z_rate_, dt);
@@ -147,7 +154,9 @@ private:
   std::array<double, 3> rpy_{};
   std::array<double, 3> angular_rate_{};
   bool have_odom_{false};
+  bool have_odom_stamp_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
+  double odom_dt_{0.02};
   auv_control::Pid depth_pid_;
   auv_control::Pid roll_pid_;
   auv_control::Pid pitch_pid_;
