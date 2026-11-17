@@ -1095,7 +1095,17 @@ T2 与 T6b 可以并行，但它们**共用一个工作区和一条 `main`**，�
 1. **`imu_odom_compare.py` 归 T2 独占。** T6b 验收静置角速度时**不要**用这个脚本（它正在被 T2 改),用 `ros2 topic echo /imu/data --once` 或 `ros2 topic hz` 就够——T6b 的判据只要频率、三轴量级、`a_z` 区间，不需要配对 CSV。
 2. **谁先提交谁先 push，后提交的先 `git pull --rebase` 再 push。** 两张卡的改动集不相交，rebase 不会冲突。**不许用 `git push --force`**。
 
-同时跑仿真要注意:两个会话各自 `ros2 launch` 会抢同一个 Gazebo 的 transport 端口和同名 model。**同一时刻只能有一个会话在跑仿真**，另一个这时做纯代码改动或读数据。谁要起仿真，先在对话里说一声。
+同时跑仿真:**可以两套并行**，做法见 `docs/week8/并行仿真环境隔离.md`。要点是每个终端都 export 配对的 `IGN_PARTITION` 与 `ROS_DOMAIN_ID`、两套都加 `headless:=true`。
+
+> **变量名是 `IGN_PARTITION`，不是 `GZ_PARTITION`**。Fortress 的 ign-transport11 只读 `IGN_` 前缀，`GZ_` 是 Garden 之后才有的别名。写错**不报错也不警告**，但分区不生效、两套仿真的 Gazebo 话题仍然互串。和 §1.1 的 `ign` / `gz` CLI 前缀是同一类坑。
+
+仍然不能并行的三件事：
+
+1. **`colcon build`**——两套跑同一个 `install/`，重编译会替换正在被另一边使用的文件。build 前在对话里说一声。
+2. **同一个文件的改动**——见上面的归属表。
+3. **`git push`**——后提交的先 `pull --rebase`。
+
+清理进程**不要用 `pkill -f "ign gazebo"`**。模式匹配不认分区（`IGN_PARTITION` 不出现在命令行里），会把另一套一起杀掉——这已经实测发生过一次。用对应终端的 Ctrl-C，或起的时候记下 PID 再 `kill -INT -$PID`。
 
 ### 10.3 不许做的事
 
