@@ -48,9 +48,52 @@ seq: 669   orientation { x: 0.0012130  y: -0.0705243  z: 0.0164612  w: 0.9973735
 | 角速度最大绝对值 (rad/s) | 0.037332 | 0.030771 | 0.031521 |
 | 线加速度最大绝对值 (m/s²) | 0.033638 | 0.032806 | 0.032588 |
 
-步骤 B 未执行；是否进入步骤 B 由人根据步骤 A 实测拍板。
+## 步骤 B：模型二分
+
+步骤 A 的 `imu_box` 三轴 RMS 约 `0.0102 / 0.0099 / 0.0099 rad/s`，因此进入步骤 B。
+两个候选均只改动一次，测量后恢复原始 xacro；诊断没有顺手修改物理参数。
+
+### 候选 (a)：去掉 8 个推进器实例、revolute joint 和 Thruster 插件
+
+日志：`logs/t6b_stepB_a_launch.log`、`logs/t6b_stepB_a_imu.log`。
+
+249 个 ROS 侧样本的角速度 RMS 为：
+
+```text
+(0.010607, 0.010174, 0.009861) rad/s
+```
+
+`omega_x` 归零，且没有 1.6 rad/s 伪量。
+
+### 候选 (b)：保留推进器，去掉 `preserveFixedJoint`
+
+日志：`logs/t6b_stepB_b_launch.log`、`logs/t6b_stepB_b_imu.log`。
+
+220 个 ROS 侧样本的角速度 RMS 为：
+
+```text
+(1.599507, 0.235516, 0.039324) rad/s
+```
+
+`omega_x` 未归零，候选 (b) 不命中。
+
+步骤 B 命中候选 (a)：伪量来自推进器相关的近奇异刚体结构。这里仅作定位，
+不把诊断改动作为物理修复提交；后续修复方案需按任务单 §1.5 第 1 条单独讨论。
+
+## IMU 频率与静置复测
+
+日志：`logs/t6b_imu_publishers.log`、`logs/t6b_imu_raw20.log`、
+`logs/t6b_stats20.log`、`logs/t6b_static_final_imu_raw20.log`。
+
+- `ign topic -i -t /imu/data` 只有 1 个 publisher。
+- 原始 `header.stamp` 连续为 `5.650, 5.660, ... 5.840 s`，间隔 `0.010 s`，
+  因此不是重复发布；ROS 侧按墙钟观察到的约 395 Hz 是 RTF/墙钟口径造成的虚高。
+- 同段 `/world/auv_underwater/stats` 的 20 个样本：RTF 均值 `0.7994`，范围
+  `0.5269–1.0324`。sim-time 频率仍为约 100 Hz。
+- 恢复原模型后，在 spawn 后约 4 s 的静置窗口（sim-time `2.12–2.31 s`）抓取 20
+  个原始样本，角速度 RMS 为 `(1.602908, 0.083448, 0.038270) rad/s`；
+  `omega_x` 再次约 `-1.6 rad/s`，静置三轴判据不通过。
 
 ## 结论
 
 <!-- 留空，由人根据步骤 A、步骤 B 和验收判据拍板。 -->
-
