@@ -51,6 +51,30 @@ sqrt(0.35355 / 5.0) = 0.26599 rad/s
 T6b 已定位的 IMU 伪量；但在当前单推进器测试中没有恢复理论 yaw 响应，不能把它
 直接写成已验证的力矩修复。
 
+## 1e-4 惯量下的瞬态拟合
+
+为避免把不可靠的稳态值当成力矩，采用最终通过 T6b 三轴判据的
+`thruster_prop_inertia=1e-4 kg·m²`，单独给 `thruster_1` 施加 `10 N`，记录完整
+`w_body_z` 上升段。原始数据：`logs/t0b_transient_1e4_odom.csv`，启动与发布日志：
+`logs/t0b_transient_1e4_launch.log`、`logs/t0b_transient_1e4_pub.log`。
+
+拟合使用上升段的动力学形式：
+
+```text
+dr/dt = (tau_fit - 5.0 * |r| * r) / I_eff
+```
+
+对平滑后的 `r=w_body_z` 求导，以 `1` 和 `|r|r` 线性拟合，保留响应已脱离噪声
+且尚未进入长时间稳态的平台段（`r >= 0.005 rad/s`）。采样覆盖仿真时刻
+`5.096--14.876 s`，响应从约 `0` 上升到约 `0.14 rad/s`。
+
+| 输入 | 理论 `tau_z` (N m) | `tau_fit` (N m) | 拟合/理论 |
+|---|---:|---:|---:|
+| `thruster_1=10 N` | `0.3536` | `0.0969` | `0.274` |
+
+这只是惯量定值后的瞬态基线，不把它写成 T0b 最终结论；后续 T0b 复测仍需按同一
+瞬态方法逐项比较。
+
 ## 限幅检查
 
 prop joint 的 URDF velocity limit 仍为 `1000 rad/s`。此前基线 yaw 测量从 state
