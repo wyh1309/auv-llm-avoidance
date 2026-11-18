@@ -41,17 +41,18 @@
 
     初始验证值取 5e-6：真实 60 mm 三叶桨约 0.015 kg，按细杆算
     I ≈ (1/3)·m·r² ≈ 5e-6 kg·m²。质量/惯量阶梯实验中，m=0.005 配合
-    2e-6、5e-6、2e-5 均未同时通过 IMU 与力矩判据，最终回退到
-    m=1e-5、I=1e-4 这一已验证的数值稳定配置。
+    2e-6、5e-6、2e-5 均未同时通过 IMU 与力矩判据。按参数表的质量记账，整台
+    推进器仍为 0.190 kg：housing 取 0.185 kg，prop 取 0.005 kg；最终采用
+    I=1e-4 这一已验证的数值稳定配置。
 
     但这是最激进的一端：5e-6 距病态的 1e-9 只有约 2.7 个数量级，而已知
     能压住伪量的 1e-3 距 1e-9 有 6 个数量级。此前验证结果是：5e-6 的 ω_x、ω_z
     已回到噪声量级，但 ω_y 仍为 0.632 rad/s；1e-4 时三轴 RMS 均小于
     0.05 rad/s，因此当前采用 1e-4。
 
-    质量保持 1e-5 不动：prop 挂在 revolute joint 上不被 urdf2sdf 集总，
-    改质量会直接动整机 12 kg 配平和 net_buoyancy；惯量只进螺旋桨自身转动
-    动力学，不进质量/浮力平衡，所以可以单独调。
+    质量按推进器总重重新分账：housing 0.185 kg + prop 0.005 kg = 0.190 kg，
+    两者在同一 xyz，因此整机总质量、重心、浮力和配平角不变。惯量只进螺旋桨
+    自身转动动力学，不改变质量/浮力平衡。
   -->
   <xacro:property name="thruster_prop_inertia" value="1e-4"/>
   <xacro:property name="thruster_fluid_density" value="1000.0"/>
@@ -225,7 +226,7 @@
       
       <!-- 推进器质量及惯量更新 (重量 190g) -->
       <inertial>
-        <mass value="0.19"/>
+        <mass value="0.185"/>
         <inertia ixx="0.00021" ixy="0" ixz="0" iyy="0.00021" iyz="0" izz="0.00014"/>
       </inertial>
     </link>
@@ -251,20 +252,16 @@
       </visual>
       <inertial>
         <!--
-          当前质量保持 1e-5，惯量抬到 thruster_prop_inertia。两者必须分开对待：
-
-          质量不能动。8 个 prop link 挂在 revolute joint 上，不会被 urdf2sdf
-          集总进 base_link，所以它们的质量直接加进整机重量。改成物理值
-          0.015 kg 会让整机从 12.000 kg 变成 12.12 kg，净浮力从 2.3544 N
-          掉到 1.18 N——直接作废 2.2 节的配平推导和 controller.yaml 里的
-          net_buoyancy。
+          推进器总重保持 0.190 kg：housing 0.185 kg + prop 0.005 kg。prop 挂在
+          revolute joint 上不被 urdf2sdf 集总，但它与 housing 同一 xyz，所以
+          只是同位置的质量转移，不改变整机总质量、重心或 net_buoyancy。
 
           惯量要动。1e-9 不是物理值，是建模时为了让 revolute joint 成立填的
           占位数，它让求解器病态：T6b 步骤 B 证实了 IMU 那个幅值 1.6、符号随
           启动翻的伪量就来自这 8 个近奇异刚体，抬高惯量后伪量消失。
           惯量只影响螺旋桨自身的转动动力学，不进整机质量平衡。
         -->
-        <mass value="1e-5"/>
+        <mass value="0.005"/>
         <inertia ixx="${thruster_prop_inertia}" ixy="0" ixz="0"
                  iyy="${thruster_prop_inertia}" iyz="0"
                  izz="${thruster_prop_inertia}"/>
