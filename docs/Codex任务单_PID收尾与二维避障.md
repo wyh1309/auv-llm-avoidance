@@ -231,7 +231,10 @@ ros2 topic echo /odom --field pose.pose.orientation
 
 **目的**：让 PID 的 `dt` 与实际仿真推进同步，避免 real-time factor 变化时等效增益漂移、实验不可复现。
 
-**前提（重要，别搞反）**：`/clock` **本来就存在**。`gz_thruster_bridge.yaml` 里虽然没有 `/clock` 条目，但 launch 通过 `IncludeLaunchDescription` 调用的 `ros_gz_sim/gz_sim.launch.py` 自带 clock 桥接，`ros2 topic list` 能直接看到 `/clock`。**不要再往 yaml 里加一条 clock 桥接**，那会变成两个 publisher。
+**前提（重要，别搞反）**：Gazebo 侧会创建 root `/clock`，但本环境的
+`ros_gz_sim/gz_sim.launch.py` 不会自动把它桥接到 ROS。`gz_thruster_bridge.yaml`
+中必须有且只能有一条 `/clock` 的 Gazebo→ROS bridge；启动后用
+`ros2 topic info /clock` 确认 ROS 侧 publisher 数为 1，不能重复添加。
 
 需要区分的一种情况：`ros2 topic list` 里有 `/clock` 不等于有数据。bridge 进程只要活着就会注册 publisher，但仿真没跑时不会有消息。判断有没有数据流用：
 
@@ -273,7 +276,14 @@ ros2 topic hz /clock                      # 先确认有数据流，不是只有
 ros2 topic echo /controller_state --once  # 看 actual_dt
 ```
 
-**判据**：正常场景 `actual_dt` 稳定在 `0.02 ± 0.002`；把场景弄复杂（或临时调小 `max_step_size` 让 RTF 降到 0.5 左右），`actual_dt` 随之变大但控制律不发散。
+**判据**：
+
+- 每仿真秒控制迭代次数 = `control_rate ± 2%`；
+- 人为把 RTF 压到 0.5 后，该次数不变；
+- `dt` 恒为 `0.02 ± 0.002`，断流恢复时被钳位在 `[0.01, 0.06]`。
+
+原判据把 `dt` 数值当成 RTF 的函数；实测 `dt` 由仿真时间戳决定、与 RTF 无关，
+数据不支持原判据。真正需要验证的是每仿真秒的控制迭代次数。
 
 **不做**：不改任何增益；不重复加 clock 桥接；不动 URDF 物理参数。
 

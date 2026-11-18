@@ -1,3 +1,8 @@
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "ignition.msgs.Clock"
+  direction: GZ_TO_ROS
 - ros_topic_name: "/thruster_1/thrust"
   gz_topic_name: "/model/auv/joint/thruster_1_prop_joint/cmd_thrust"
   ros_type_name: "std_msgs/msg/Float64"
