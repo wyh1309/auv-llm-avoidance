@@ -61,6 +61,11 @@
   <xacro:property name="thruster_min_cmd" value="-28.0"/>
   <!-- Initial estimate; replace after tank / simulation calibration. -->
   <xacro:property name="thruster_coefficient" value="0.005"/>
+  <!-- The propeller velocity loop must be stable with I=2e-6 kg m^2. -->
+  <xacro:property name="thruster_velocity_control" value="true"/>
+  <xacro:property name="thruster_p_gain" value="0.001"/>
+  <xacro:property name="thruster_i_gain" value="0.0"/>
+  <xacro:property name="thruster_d_gain" value="0.0"/>
 
   <!-- ================= 基础主体 (base_link) ================= -->
   <link name="base_link">
@@ -288,6 +293,10 @@
         <fluid_density>${thruster_fluid_density}</fluid_density>
         <max_thrust_cmd>${thruster_max_cmd}</max_thrust_cmd>
         <min_thrust_cmd>${thruster_min_cmd}</min_thrust_cmd>
+        <velocity_control>${thruster_velocity_control}</velocity_control>
+        <p_gain>${thruster_p_gain}</p_gain>
+        <i_gain>${thruster_i_gain}</i_gain>
+        <d_gain>${thruster_d_gain}</d_gain>
       </plugin>
     </gazebo>
 
