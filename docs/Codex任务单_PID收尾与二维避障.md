@@ -67,6 +67,7 @@ const double dt = control_period_;   // 永远是 0.02
 1. 不改 `auv.xacro` 里的物理参数（质量、惯性、浮力体积、推力上限），除非任务明确要求。
 2. 不引入新依赖包（除 `ros_gz_interfaces`、`tf2`、`tf2_geometry_msgs` 这类同源包）。
 3. 不在控制器里写死任何增益，一律走 `controller.yaml`。
+4. 改任何参数前先查 `docs/week8/model_parameters.md`：类 1/2 不许直接改，类 3 必须走标定流程，类 4 可以调但必须重新验证不可观测性。
 
 ---
 
