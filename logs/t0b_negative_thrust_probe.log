@@ -1,0 +1,12 @@
+E 负推力行为核查
+读取方式：临时 Fortress system plugin 读取 thruster_1_prop_joint 的 Joint::Velocity(ecm)。
+加速度：/odom twist.linear 相邻样本差分的三维幅值。
+每个指令保持约 3 s，统计稳态段角速度。
+
+command_N  omega_rad_s  body_linear_accel_m_s2
++10.0      +392.8371    0.0908
+-10.0      -392.8371    0.2103
++5.0      +277.7778    0.2249
+-5.0      -277.7778    0.1557
+
+结论：负推力没有失效；没有出现 NaN，且反向角速度和机体加速度均存在。
