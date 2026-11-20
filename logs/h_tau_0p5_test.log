@@ -1,0 +1,3 @@
+[INFO] [1795181629.544281180] [h_yaw_test]: gate passed at sim=32.811000, z=-31.083646
+[INFO] [1795181632.586505903] [h_yaw_test]: hold complete at sim=35.811000
+[INFO] [1795181634.646674878] [h_yaw_test]: decay complete at sim=37.811000
