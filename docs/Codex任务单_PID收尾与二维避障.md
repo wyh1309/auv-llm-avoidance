@@ -247,7 +247,7 @@ ros2 topic echo /odom --field pose.pose.orientation
 
 ---
 
-### T1 控制步长改用真实仿真时间
+### T1 控制步长改用真实仿真时间 [已有实现复测通过 86dccbf；L1 2026-11-21]
 
 **目的**：让 PID 的 `dt` 与实际仿真推进同步，避免 real-time factor 变化时等效增益漂移、实验不可复现。
 

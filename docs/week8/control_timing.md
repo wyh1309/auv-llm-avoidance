@@ -48,3 +48,30 @@ RTF 改变，而新 timer 保持在控制频率附近。此前仅观察 `/odom` 
 ## 结论
 
 <!-- 留空，由人根据实现、RTF、调用频率和实测 dt 拍板。 -->
+
+## L1 当前环境复测（2026-11-21）
+
+一次性脚本 `src/auv_control/scripts/measure_l1_timing.py` 在单次
+`world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=true headless:=true`
+运行中同步测 `/odom`、`/clock`、Gazebo stats 和 `/odom.header.stamp`。原始结果保存在
+`logs/l1_measure/`。
+
+| 量 | 实测 |
+|---|---:|
+| `/odom` 墙钟接收频率 | `48.530 Hz`（窗口范围 `48.313--49.399 Hz`） |
+| `/clock` 墙钟接收频率 | `969.884 Hz` |
+| RTF | `0.966859` |
+| odom 样本/间隔 | `660 / 659` |
+| odom 仿真时间间隔 | 均值/最小/最大均为 `0.020000 s` |
+| 控制器实际使用 `dt=clamp(odom_dt,0.01,0.06)` | 均值/最小/最大均为 `0.020000 s` |
+| 被钳位间隔数 | `0` |
+
+因此当前这次轻载运行中 odom 仿真时间戳连续，没有仿真帧间隔缺口；墙钟侧约
+48.5 Hz 是 RTF 约 0.967 下的观测速率。按任务单当前判据，本次数据满足
+`actual_dt=0.02±0.002 s` 且无仿真时间戳掉帧，新增代码改动可以跳过。仓库现有
+T1 实现（仿真时钟 timer + odom 时间戳 dt）保持不动；该复测不代表启用 GPU lidar
+或重负载跑批时仍无掉帧，需在 T8/T18 场景复测。
+
+备注：`RCLCPP_DEBUG` 没有在本次 launch 默认 logger 设置下输出；实际 `dt` 是依据
+同一控制器源码中的 `clamp(odom_dt_,0.01,0.06)`，对同步捕获的 odom 时间戳逐间隔
+重算，未伪称为 debug 日志直接读数。

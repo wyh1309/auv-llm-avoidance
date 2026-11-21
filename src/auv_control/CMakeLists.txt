@@ -24,6 +24,7 @@ install(TARGETS thruster_allocator depth_attitude_controller DESTINATION lib/${P
 install(PROGRAMS scripts/baseline_sweep.sh DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/step_logger.py DESTINATION lib/${PROJECT_NAME} RENAME step_logger)
 install(PROGRAMS scripts/imu_odom_compare.py DESTINATION lib/${PROJECT_NAME} RENAME imu_odom_compare)
+install(PROGRAMS scripts/measure_l1_timing.py DESTINATION lib/${PROJECT_NAME} RENAME measure_l1_timing)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()
