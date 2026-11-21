@@ -483,7 +483,7 @@ ros2 topic echo /controller_state   # 看 raw rate 与 filtered rate
 
 ---
 
-### T5 控制器诊断话题
+### T5 控制器诊断话题 [实现完成 2026-11-21]
 
 **目的**：现在控制器只有一个输出，跑实验时看不到内部量，没法判"是控制器在追还是分配器在削"。
 
@@ -499,7 +499,7 @@ ros2 topic echo /controller_state   # 看 raw rate 与 filtered rate
 
 每个索引与一个量一一对应，T9 的 CSV 直接按这个顺序取列。
 
-`[TODO]`：字段顺序定下来后写进 `docs/week8/controller_state_layout.md`，后续所有脚本按这个读。
+字段顺序已定并写入 `docs/week8/controller_state_layout.md`，后续记录脚本按该布局读取。
 
 **验收**：
 
@@ -509,6 +509,8 @@ ros2 topic echo /controller_state --once
 ```
 
 **判据**：频率与 `control_rate` 一致；`yaw_error` 与 `desired_yaw − yaw_est` 数值一致；`saturation_scale` 与 `/thrust_saturation` 同值。
+
+实现说明：`r_filtered` 在 T4 前发布 raw 值；`mode=0`、`cloud_admit=0` 是对应功能尚未接入时的显式默认值。applied wrench 和 scale 由 T3 分配器 topic 输入。验收脚本采样 3 s 得 149 帧（49.667 Hz），数组长度固定 14，yaw_error 自洽，`actual_dt` 最小/最大均为 `0.020000 s`。原始 CSV：`logs/t5_controller_state.csv`。
 
 ---
 

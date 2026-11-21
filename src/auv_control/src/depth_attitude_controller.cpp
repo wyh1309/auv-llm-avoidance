@@ -9,6 +9,8 @@
 #include <geometry_msgs/msg/wrench.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
 
 #include "auv_control/pid.hpp"
 
@@ -66,11 +68,18 @@ public:
     sway_gain_ = declare_parameter("sway_gain", 50.0);
 
     wrench_pub_ = create_publisher<geometry_msgs::msg::Wrench>("/cmd_wrench", 10);
+    state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/controller_state", 10);
     odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
       "/odom", 10, std::bind(&DepthAttitudeController::on_odom, this, std::placeholders::_1));
     cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
       "/cmd_vel", 10,
       std::bind(&DepthAttitudeController::on_cmd_vel, this, std::placeholders::_1));
+    applied_sub_ = create_subscription<geometry_msgs::msg::Wrench>(
+      "/cmd_wrench_applied", 10,
+      std::bind(&DepthAttitudeController::on_applied, this, std::placeholders::_1));
+    saturation_sub_ = create_subscription<std_msgs::msg::Float64>(
+      "/thrust_saturation", 10,
+      std::bind(&DepthAttitudeController::on_saturation, this, std::placeholders::_1));
     timer_ = rclcpp::create_timer(
       this, get_clock(), rclcpp::Duration::from_seconds(control_period_),
       std::bind(&DepthAttitudeController::on_timer, this));
@@ -98,6 +107,7 @@ private:
     z_ = pose.position.z;
     z_rate_ = twist.linear.z;
     angular_rate_ = {twist.angular.x, twist.angular.y, twist.angular.z};
+    filtered_yaw_rate_ = angular_rate_[2];
     const rclcpp::Time odom_time(msg->header.stamp);
     if (have_odom_stamp_) {
       odom_dt_ = (odom_time - last_odom_time_).seconds();
@@ -111,6 +121,16 @@ private:
   {
     surge_command_ = msg->linear.x;
     sway_command_ = msg->linear.y;
+  }
+
+  void on_applied(const geometry_msgs::msg::Wrench::SharedPtr msg)
+  {
+    applied_wrench_ = *msg;
+  }
+
+  void on_saturation(const std_msgs::msg::Float64::SharedPtr msg)
+  {
+    saturation_scale_ = msg->data;
   }
 
   void on_timer()
@@ -136,6 +156,15 @@ private:
     wrench.torque.y = pitch_pid_.update(wrap_pi(desired_pitch_ - rpy_[1]), angular_rate_[1], dt);
     wrench.torque.z = yaw_pid_.update(wrap_pi(desired_yaw_ - rpy_[2]), angular_rate_[2], dt);
     wrench_pub_->publish(wrench);
+
+    std_msgs::msg::Float64MultiArray state;
+    state.data = {
+      desired_yaw_, rpy_[2], wrap_pi(desired_yaw_ - rpy_[2]),
+      angular_rate_[2], filtered_yaw_rate_, wrench.torque.z,
+      applied_wrench_.torque.z, wrench.force.z, applied_wrench_.force.z,
+      saturation_scale_, static_cast<double>(mode_), z_,
+      static_cast<double>(cloud_admit_), dt};
+    state_pub_->publish(state);
   }
 
   double control_period_{0.02};
@@ -157,13 +186,21 @@ private:
   bool have_odom_stamp_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
   double odom_dt_{0.02};
+  double filtered_yaw_rate_{0.0};
+  double saturation_scale_{1.0};
+  int mode_{0};
+  int cloud_admit_{0};
+  geometry_msgs::msg::Wrench applied_wrench_;
   auv_control::Pid depth_pid_;
   auv_control::Pid roll_pid_;
   auv_control::Pid pitch_pid_;
   auv_control::Pid yaw_pid_;
   rclcpp::Publisher<geometry_msgs::msg::Wrench>::SharedPtr wrench_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr state_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Wrench>::SharedPtr applied_sub_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr saturation_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 
