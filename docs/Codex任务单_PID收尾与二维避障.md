@@ -67,13 +67,8 @@ const double dt = control_period_;   // 永远是 0.02
 分配器可能输出负推力，不能默认负值被截断为零。E 核查直接读取
 `thruster_1_prop_joint` 的 `Joint::Velocity(ecm)`，得到 `+10/-10 N` 分别为
 `+392.837/-392.837 rad/s`，`+5/-5 N` 分别为 `+277.778/-277.778 rad/s`，
-并观察到负向机体加速度；因此当前 Fortress Thruster 插件支持反向推力。
-受此项历史假设影响、需要在最终模型结论前标注复核的条目至少包括：T0 开环
-基线、T2 `/cmd_wrench torque.z=2.0` frame 判定、T0b yaw 力矩诊断、T6b
-torque/推进器相关测试，以及 T1/T10 等由控制器经分配器发力的闭环测试。
-直接向单个 `/thruster_i/thrust` 发正负值的测试不属于分配器符号假设，但仍应
-保留本次 E 的反向行为证据。该核查排除了“负推力交付为零”，不要据此修改
-分配器或 `nRabsR`。
+因此当前 Fortress Thruster 插件支持反向角速度指令。E 的机体加速度列因连续切换工况、未重新静止已作废，不能作为反向推力交付的证据。
+受此项历史假设影响的条目复核状态：T0 开环基线已知经过分配器，最终模型口径仍应注明；T2 frame 判定的有效性数据和结论已完成（见 `docs/week8/odom_frame_finding.md`，提交 `eed5476`）；T0b 已重做多项推进器测试，但 H 的横向角速度串扰门槛未通过且与早期结果冲突，**不得标为整体通过**；T6b 已完成推进器结构二分，但带载 IMU 与物理惯量拟合仍未验收，**不得标为整体通过**；T1/T10 等闭环实验需在分组饱和策略完成后按实际执行器输出记录。直接向单个 `/thruster_i/thrust` 发正负值的测试不属于分配器符号假设。E 仅证明桨关节角速度支持反向，不证明反向推力幅值。
 
 ### 1.5 不可违背的三条
 
@@ -314,7 +309,7 @@ ros2 topic echo /controller_state --once  # 看 actual_dt
 
 ---
 
-### T2 判定 `/odom` 的 twist 到底是哪个坐标系
+### T2 判定 `/odom` 的 twist 到底是哪个坐标系 [已验收 eed5476]
 
 **目的**：把"力矩与角速度方向不一致"定性。**这一步只做测量和判定，不改控制律，也不改增益。**
 
@@ -405,7 +400,7 @@ ros2 run auv_control imu_odom_compare --duration 10 --out ~/auv_ws/logs/t2_frame
 
 **先验预期（写出来是为了防止自我验证，不是结论）**：§2.2 第一条已经从位置差与速度的关系推出 `twist` 大概是机体系（`0.99 × 0.065 − 0.138 × 0.266 ≈ 0.028`，与 `dx/dt ≈ 0.030` 吻合）。所以第一行是预期结果。**但那段推导只有 0.06 s 的样本，不足以定论**，本卡要用 10 s 的连续数据重新判。如果结果落在第二行或第三行，按数据走，不要去迁就 §2.2 那段。
 
-**产出**：`docs/week8/odom_frame_finding.md`，写结论 + CSV 路径 + 支撑结论的那几行数据。**这个结论决定 T4 是否要加坐标变换，必须由人看完 CSV 拍板，Codex 不许自己填。**
+**产出**：`docs/week8/odom_frame_finding.md`，含 CSV 路径、判据支撑行和判定结果。实测 `abs(d_body_x)/abs(d_world_x)=115.48`，较大 x 分量 `0.057847 rad/s`，平均 `|pitch|=13.064991°`；判定 `/odom twist.angular` 为世界系，T4 应反旋转到机体系。提交 `eed5476`。注意本结论不外推到 `twist.linear`。
 
 ---
 
@@ -515,7 +510,7 @@ ros2 topic echo /controller_state --once
 
 ## 5 阶段 C：补感知
 
-### T6 加 IMU [进行中 1bd8afd 未验收]
+### T6 加 IMU [静置验收通过 a51f9f7；T6b 带载/模型问题另列]
 
 **执行顺序**：按 2.1 节，本卡**提前**到 T0 之后、T2 之前做。没有它 T2 判不了。
 
@@ -527,6 +522,8 @@ ros2 topic echo /controller_state --once
 2. 噪声参数做成 xacro property，默认 `σ_gyro = σ_accel = 0.01`。
 3. `gz_thruster_bridge.yaml` 加 `ignition.msgs.IMU ↔ sensor_msgs/msg/Imu`，`GZ_TO_ROS`。
 4. world 里 `ignition::gazebo::systems::Imu` 与 `ignition::gazebo::systems::Sensors` **两个都要在**。IMU 由前者发布，后者只管 `gpu_lidar` 这类渲染传感器。把 `Imu` 换成 `Sensors` 之后 `/imu/data` 直接没有 publisher，样本数为 0。
+
+静置验收记录：`docs/week8/imu_gyro_fault.md` 的速度环对照表报告 `p_gain=0.001` 下 5 次三轴 RMS 均 `<0.05 rad/s`，可作为 T6 静置 smoke test 通过证据。该文档另有 `I=2e-6` 五次重复为 `0/5` 的记录，两者口径存在冲突；因此这里只标记传感器静置接入验收，不代表 T6b 故障定位/带载验收完成。
 
 `[TODO]`：噪声 sigma 的最终值按论文写的 0.01 保持，跑出来若影响整定再调，调了同步改论文。
 
