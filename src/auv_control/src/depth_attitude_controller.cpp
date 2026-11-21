@@ -90,6 +90,8 @@ public:
     desired_yaw_ = declare_parameter("desired_yaw", 0.0);
     surge_gain_ = declare_parameter("surge_gain", 50.0);
     sway_gain_ = declare_parameter("sway_gain", 50.0);
+    parameter_callback_handle_ = add_on_set_parameters_callback(
+      std::bind(&DepthAttitudeController::on_parameters, this, std::placeholders::_1));
 
     wrench_pub_ = create_publisher<geometry_msgs::msg::Wrench>("/cmd_wrench", 10);
     state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/controller_state", 10);
@@ -115,6 +117,25 @@ public:
   }
 
 private:
+  rcl_interfaces::msg::SetParametersResult on_parameters(
+    const std::vector<rclcpp::Parameter> & parameters)
+  {
+    rcl_interfaces::msg::SetParametersResult result;
+    result.successful = true;
+    for (const auto & parameter : parameters) {
+      if (parameter.get_name() == "desired_z") {
+        desired_z_ = parameter.as_double();
+      } else if (parameter.get_name() == "desired_roll") {
+        desired_roll_ = parameter.as_double();
+      } else if (parameter.get_name() == "desired_pitch") {
+        desired_pitch_ = parameter.as_double();
+      } else if (parameter.get_name() == "desired_yaw") {
+        desired_yaw_ = parameter.as_double();
+      }
+    }
+    return result;
+  }
+
   auv_control::Pid make_pid(const std::string & axis)
   {
     const double kp = declare_parameter(axis + ".kp", 0.0);
@@ -272,6 +293,7 @@ private:
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr saturation_sub_;
   rclcpp::Subscription<sensor_msgs::msg::FluidPressure>::SharedPtr depth_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr parameter_callback_handle_;
 };
 
 int main(int argc, char ** argv)

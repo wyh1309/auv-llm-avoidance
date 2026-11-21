@@ -756,6 +756,8 @@ wc -l /tmp/t0_z4.csv
 
 **判据 v2**：`yaw_target` 阶跃前后差值为 `amp`；`actual_dt ≈ 0.02`；`tau_z_applied` 与 `/cmd_wrench_applied` 同值。
 
+**实现与验收记录（2026-11-21）**：`step_logger --axis yaw --amp 0.3` 在仿真时间 2 s 通过控制器参数服务更新 `desired_yaw`，同时保存固定 13 列诊断 CSV 与 `/odom` 辅助 CSV。`measure_t9v2` 串行启动 headless 仿真并完成一次 8 s yaw 阶跃：401 行诊断数据，记录至 8.004 s；目标均值从 0.0 到 0.3 rad，阶跃差 0.300 rad；`actual_dt` 全程 0.020 s；`tau_z_applied` 范围 -0.00539 至 0.24878 N·m。控制器确认接受 `desired_yaw=0.300000`；所有 13 列数据有限，行数、目标幅值、dt 判据通过。CSV 与 summary 在 `logs/t9v2_yaw/`。T10 只采当前 PID 配置的逐轴阶跃响应，不自行选择或修改增益。
+
 ---
 
 ### T10 按轴整定，顺序固定 depth → roll/pitch → yaw

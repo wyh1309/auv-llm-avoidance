@@ -1,0 +1,13 @@
+rows=401
+t_end=8.004
+target_pre_mean=0.0
+target_post_mean=0.3
+target_step=0.3
+actual_dt_min=0.02
+actual_dt_max=0.02
+tau_applied_range=[-0.005392513344472122, 0.24877782100509604]
+csv=/home/yihan/auv_ws/logs/t9v2_yaw/yaw_step.csv
+row_count_ok=True
+target_step_ok=True
+actual_dt_ok=True
+finite_ok=True

@@ -10,6 +10,7 @@ find_package(Eigen3 REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rcl_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
@@ -18,7 +19,7 @@ ament_target_dependencies(thruster_allocator geometry_msgs rclcpp std_msgs)
 target_link_libraries(thruster_allocator Eigen3::Eigen)
 
 add_executable(depth_attitude_controller src/depth_attitude_controller.cpp)
-ament_target_dependencies(depth_attitude_controller geometry_msgs nav_msgs rclcpp sensor_msgs std_msgs)
+ament_target_dependencies(depth_attitude_controller geometry_msgs nav_msgs rclcpp rcl_interfaces sensor_msgs std_msgs)
 target_include_directories(depth_attitude_controller PRIVATE include)
 
 install(TARGETS thruster_allocator depth_attitude_controller DESTINATION lib/${PROJECT_NAME})
@@ -32,6 +33,7 @@ install(PROGRAMS scripts/measure_d_filter.py DESTINATION lib/${PROJECT_NAME} REN
 install(PROGRAMS scripts/depth_sensor_sim.py DESTINATION lib/${PROJECT_NAME} RENAME depth_sensor_sim)
 install(PROGRAMS scripts/measure_depth_sensor.py DESTINATION lib/${PROJECT_NAME} RENAME measure_depth_sensor)
 install(PROGRAMS scripts/measure_horizontal_lidar.py DESTINATION lib/${PROJECT_NAME} RENAME measure_horizontal_lidar)
+install(PROGRAMS scripts/measure_t9v2.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t9v2)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()
