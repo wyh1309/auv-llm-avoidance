@@ -31,6 +31,7 @@ install(PROGRAMS scripts/validate_controller_state.py DESTINATION lib/${PROJECT_
 install(PROGRAMS scripts/measure_d_filter.py DESTINATION lib/${PROJECT_NAME} RENAME measure_d_filter)
 install(PROGRAMS scripts/depth_sensor_sim.py DESTINATION lib/${PROJECT_NAME} RENAME depth_sensor_sim)
 install(PROGRAMS scripts/measure_depth_sensor.py DESTINATION lib/${PROJECT_NAME} RENAME measure_depth_sensor)
+install(PROGRAMS scripts/measure_horizontal_lidar.py DESTINATION lib/${PROJECT_NAME} RENAME measure_horizontal_lidar)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()

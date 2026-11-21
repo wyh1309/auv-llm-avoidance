@@ -703,6 +703,8 @@ ros2 topic echo /scan --once --field ranges
 
 **风险（必须在本卡验，别留到 T18）**：`gpu_lidar` 走 ogre2 渲染，`headless:=true` 时需要 EGL/GPU 上下文。没有可用 GPU 时 `/scan` 会是空的，而仿真本身不报错。先跑一次 headless 确认有数据，再谈后面的跑批。
 
+**实现与验收记录（2026-11-21）**：`base_link` 增加 `gpu_lidar`，安装位姿 `(0.22, 0, 0.13) m`；z 高于 0.12 m 本体碰撞半径，避免空场中雷达扫到自身。水平角 -π 至 `π-2π/360`，360 个不同方向，垂直 1 线，量程 0.2–10 m、10 Hz。`/scan` 经 `ignition.msgs.LaserScan` 桥接。脚本 `ros2 run auv_control measure_horizontal_lidar` 在同一 headless 仿真先测空场，再生成 0.3 m 直径静态圆柱复测；原始扫描和启动日志在 `logs/t8_horizontal_lidar/`。空场 20 帧均为 360 ranges、仿真时间频率 10.0 Hz、360 条均为 `inf`（中位数 `inf`）。障碍场 20 帧同为 360 点和 10.0 Hz，正前方读数 1.0127 m，相对 1.0 m 误差 0.0127 m。测试圆柱高度为 8 m，以覆盖模型约 0.29 m/s 的上浮；直径及水平测距条件符合判据。headless 下 GPU 渲染与 `/scan` 均正常，T8 验收通过。
+
 ---
 
 ## 6 阶段 D：整定

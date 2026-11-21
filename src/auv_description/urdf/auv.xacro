@@ -116,6 +116,37 @@
         </linear_acceleration>
       </imu>
     </sensor>
+    <!-- Single-plane 360-degree lidar approximation of a horizontal sonar.
+         Sensor origin is 0.22 m forward and 0.13 m above base_link center,
+         just above the 0.12 m body collision radius to avoid self-returns. -->
+    <sensor name="horizontal_lidar" type="gpu_lidar">
+      <pose>0.22 0 0.13 0 0 0</pose>
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <topic>/scan</topic>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.141592653589793</min_angle>
+            <max_angle>3.12413936106985</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.2</min>
+          <max>10.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </lidar>
+    </sensor>
   </gazebo>
 
   <!--

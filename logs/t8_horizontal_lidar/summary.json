@@ -1,0 +1,30 @@
+{
+  "empty": {
+    "samples": 20,
+    "scan_lengths": [
+      360
+    ],
+    "sim_start": 1.3,
+    "sim_end": 3.2,
+    "rate_hz": 10.0,
+    "finite_count": 0,
+    "median_all_ranges": Infinity,
+    "front_index": 180,
+    "front_angle": -1.1175870895385742e-07,
+    "front_range": Infinity
+  },
+  "obstacle": {
+    "samples": 20,
+    "scan_lengths": [
+      360
+    ],
+    "sim_start": 3.4,
+    "sim_end": 5.3,
+    "rate_hz": 10.0,
+    "finite_count": 15,
+    "median_all_ranges": Infinity,
+    "front_index": 180,
+    "front_angle": -1.1175870895385742e-07,
+    "front_range": 1.0126639604568481
+  }
+}
