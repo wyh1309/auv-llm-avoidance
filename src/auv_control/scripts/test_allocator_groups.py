@@ -56,7 +56,7 @@ def main():
     node.publish_zero()
     executor.spin_once(timeout_sec=0.1)
     with open(output, 'w', newline='') as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator='\n')
         writer.writerow(['global_scale', 'horizontal_scale', 'vertical_scale',
                          'applied_fz', 'applied_tz'])
         writer.writerow([node.latest.get('global_scale'),

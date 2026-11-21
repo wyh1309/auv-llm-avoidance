@@ -459,7 +459,7 @@ ros2 topic echo /thrust_saturation
 
 ---
 
-### T4 D 项滤波，并按 T2 结论决定是否加坐标变换
+### T4 D 项滤波，并按 T2 结论决定是否加坐标变换 [实现完成；验收未通过 2026-11-21]
 
 **目的**：`Pid::update` 里 D 项直接用 `twist.angular` 原始值，50 Hz 微分会把噪声整个打进力矩；若 T2 判定为世界系，还要先把角速度转到机体系。
 
@@ -469,7 +469,7 @@ ros2 topic echo /thrust_saturation
 2. 若 T2 结论为世界系：在 `on_odom` 里用四元数把 `twist.angular` 旋转到机体系再存。
 3. 三个姿态律的 D 项都走滤波后的量。
 
-`[TODO]`：`d_filter_tau` 取 0.02~0.05 s，由人定；`α = dt/(tau+dt)`。
+本轮用 `d_filter_tau=0.03 s` 作为验证值（任务单建议范围 `0.02--0.05 s`），`α = dt/(tau+dt)`；该滤波时间常数尚未由系统辨识定稿。
 
 **验收**：
 
@@ -480,6 +480,8 @@ ros2 topic echo /controller_state   # 看 raw rate 与 filtered rate
 ```
 
 **判据**：静止悬停时，滤波后角速度的标准差 ≤ 原始值的 1/3；阶跃时滤波后信号相位滞后不超过 0.1 s。
+
+实现将 T2 确认的世界系角速度用姿态四元数反旋转至机体系，roll/pitch/yaw 三轴 D 项统一使用低通后的机体系角速度。一次性复测脚本 `ros2 run auv_control measure_d_filter` 自行启动 headless 仿真、等待后采集 10 s；CSV 位于 `logs/t4_d_filter/rates.csv`。窗口 sim-time `16.926--28.766 s`，593 点，`dt=0.020 s`。raw 标准差 `(2.209e-9, 1.724e-8, 1.699e-8) rad/s`，filtered/raw 比 `(1.0192, 0.9978, 1.0343)`，没有达到 `≤1/3`；原始变化接近数值精度底，故该工况没有可用角速度噪声供滤波验证。离散滤波 90% step response 为 `0.100 s`，处于任务单延迟上限，未测得真实闭环阶跃的相位差。T4 实现已接入，但验收未通过，暂不据此声称噪声抑制有效。
 
 ---
 

@@ -24,7 +24,7 @@ class OdomCapture(Node):
     def __init__(self, path):
         super().__init__('l1_odom_capture')
         self.out = open(path, 'w', newline='')
-        self.writer = csv.writer(self.out)
+        self.writer = csv.writer(self.out, lineterminator='\n')
         self.writer.writerow(['stamp_sec', 'stamp_nanosec'])
         self.create_subscription(Odometry, '/odom', self.on_odom, 100)
 

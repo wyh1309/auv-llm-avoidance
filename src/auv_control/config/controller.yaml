@@ -1,6 +1,7 @@
 depth_attitude_controller:
   ros__parameters:
     control_rate: 50.0
+    d_filter_tau: 0.03
     # Temporary model values from docs/week5; replace after calibration.
     net_buoyancy: 2.3544
     desired_z: -2.0

@@ -27,6 +27,7 @@ install(PROGRAMS scripts/imu_odom_compare.py DESTINATION lib/${PROJECT_NAME} REN
 install(PROGRAMS scripts/measure_l1_timing.py DESTINATION lib/${PROJECT_NAME} RENAME measure_l1_timing)
 install(PROGRAMS scripts/test_allocator_groups.py DESTINATION lib/${PROJECT_NAME} RENAME test_allocator_groups)
 install(PROGRAMS scripts/validate_controller_state.py DESTINATION lib/${PROJECT_NAME} RENAME validate_controller_state)
+install(PROGRAMS scripts/measure_d_filter.py DESTINATION lib/${PROJECT_NAME} RENAME measure_d_filter)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()

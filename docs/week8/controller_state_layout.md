@@ -8,8 +8,8 @@
 | 0 | `desired_yaw` | rad | 当前目标偏航角 |
 | 1 | `yaw_est` | rad | `/odom` 姿态解算偏航角 |
 | 2 | `yaw_error` | rad | wrap 后的目标误差 |
-| 3 | `r_raw` | rad/s | T2 确认的世界系 `/odom.twist.angular.z` 原始值 |
-| 4 | `r_filtered` | rad/s | T4 完成前等于 `r_raw`；之后为旋转至机体系并低通后的值 |
+| 3 | `r_raw` | rad/s | `/odom.twist.angular` 按 T2 结论反旋转到机体系后的未滤波 z 分量 |
+| 4 | `r_filtered` | rad/s | 机体系角速度经一阶低通后的 z 分量 |
 | 5 | `tau_z_cmd` | N m | 控制器发出的偏航力矩 |
 | 6 | `tau_z_applied` | N m | 分配器反算的实际偏航力矩 |
 | 7 | `force_z_cmd` | N | 控制器发出的垂向力 |

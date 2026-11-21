@@ -40,7 +40,7 @@ def main():
         executor.spin_once(timeout_sec=0.05)
     executor.remove_node(node)
     with open(output, 'w', newline='') as stream:
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator='\n')
         writer.writerow(['sample', *FIELDS])
         for index, row in enumerate(node.rows):
             writer.writerow([index, *row])

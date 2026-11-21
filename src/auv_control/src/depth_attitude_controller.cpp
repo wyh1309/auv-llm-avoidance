@@ -47,6 +47,23 @@ std::array<double, 3> rpy_from_quaternion(const Quaternion & q)
   const double yaw = std::atan2(sin_yaw, cos_yaw);
   return {roll, pitch, yaw};
 }
+
+std::array<double, 3> rotate_vector(const Quaternion & q, const std::array<double, 3> & v)
+{
+  const std::array<double, 3> qv{q.x, q.y, q.z};
+  const std::array<double, 3> cross1{
+    qv[1] * v[2] - qv[2] * v[1],
+    qv[2] * v[0] - qv[0] * v[2],
+    qv[0] * v[1] - qv[1] * v[0]};
+  const std::array<double, 3> cross2{
+    qv[1] * cross1[2] - qv[2] * cross1[1],
+    qv[2] * cross1[0] - qv[0] * cross1[2],
+    qv[0] * cross1[1] - qv[1] * cross1[0]};
+  return {
+    v[0] + 2.0 * (q.w * cross1[0] + cross2[0]),
+    v[1] + 2.0 * (q.w * cross1[1] + cross2[1]),
+    v[2] + 2.0 * (q.w * cross1[2] + cross2[2])};
+}
 }  // namespace
 
 class DepthAttitudeController final : public rclcpp::Node
@@ -58,6 +75,7 @@ public:
     pitch_pid_(make_pid("pitch")), yaw_pid_(make_pid("yaw"))
   {
     control_period_ = 1.0 / declare_parameter("control_rate", 50.0);
+    d_filter_tau_ = declare_parameter("d_filter_tau", 0.03);
     net_buoyancy_ = declare_parameter("net_buoyancy", 0.0);
     odom_timeout_ = declare_parameter("odom_timeout", 0.5);
     desired_z_ = declare_parameter("desired_z", 0.0);
@@ -102,12 +120,15 @@ private:
   {
     const auto & pose = msg->pose.pose;
     const auto & twist = msg->twist.twist;
-    rpy_ = rpy_from_quaternion({pose.orientation.x, pose.orientation.y,
-      pose.orientation.z, pose.orientation.w});
+    const Quaternion orientation{pose.orientation.x, pose.orientation.y,
+      pose.orientation.z, pose.orientation.w};
+    rpy_ = rpy_from_quaternion(orientation);
     z_ = pose.position.z;
     z_rate_ = twist.linear.z;
-    angular_rate_ = {twist.angular.x, twist.angular.y, twist.angular.z};
-    filtered_yaw_rate_ = angular_rate_[2];
+    const Quaternion inverse_orientation{
+      -orientation.x, -orientation.y, -orientation.z, orientation.w};
+    raw_body_angular_rate_ = rotate_vector(inverse_orientation,
+      {twist.angular.x, twist.angular.y, twist.angular.z});
     const rclcpp::Time odom_time(msg->header.stamp);
     if (have_odom_stamp_) {
       odom_dt_ = (odom_time - last_odom_time_).seconds();
@@ -148,19 +169,32 @@ private:
     const double min_dt = 0.5 * control_period_;
     const double max_dt = 3.0 * control_period_;
     const double dt = std::clamp(odom_dt_, min_dt, max_dt);
+    const double alpha = dt / (d_filter_tau_ + dt);
+    if (!filter_initialized_) {
+      filtered_body_angular_rate_ = raw_body_angular_rate_;
+      filter_initialized_ = true;
+    } else {
+      for (std::size_t i = 0; i < filtered_body_angular_rate_.size(); ++i) {
+        filtered_body_angular_rate_[i] = alpha * raw_body_angular_rate_[i] +
+          (1.0 - alpha) * filtered_body_angular_rate_[i];
+      }
+    }
     RCLCPP_DEBUG(get_logger(), "actual_dt=%.6f s (raw odom dt=%.6f s)", dt, odom_dt_);
     wrench.force.x = surge_gain_ * surge_command_;
     wrench.force.y = sway_gain_ * sway_command_;
     wrench.force.z = -net_buoyancy_ + depth_pid_.update(desired_z_ - z_, z_rate_, dt);
-    wrench.torque.x = roll_pid_.update(wrap_pi(desired_roll_ - rpy_[0]), angular_rate_[0], dt);
-    wrench.torque.y = pitch_pid_.update(wrap_pi(desired_pitch_ - rpy_[1]), angular_rate_[1], dt);
-    wrench.torque.z = yaw_pid_.update(wrap_pi(desired_yaw_ - rpy_[2]), angular_rate_[2], dt);
+    wrench.torque.x = roll_pid_.update(
+      wrap_pi(desired_roll_ - rpy_[0]), filtered_body_angular_rate_[0], dt);
+    wrench.torque.y = pitch_pid_.update(
+      wrap_pi(desired_pitch_ - rpy_[1]), filtered_body_angular_rate_[1], dt);
+    wrench.torque.z = yaw_pid_.update(
+      wrap_pi(desired_yaw_ - rpy_[2]), filtered_body_angular_rate_[2], dt);
     wrench_pub_->publish(wrench);
 
     std_msgs::msg::Float64MultiArray state;
     state.data = {
       desired_yaw_, rpy_[2], wrap_pi(desired_yaw_ - rpy_[2]),
-      angular_rate_[2], filtered_yaw_rate_, wrench.torque.z,
+      raw_body_angular_rate_[2], filtered_body_angular_rate_[2], wrench.torque.z,
       applied_wrench_.torque.z, wrench.force.z, applied_wrench_.force.z,
       saturation_scale_, static_cast<double>(mode_), z_,
       static_cast<double>(cloud_admit_), dt};
@@ -168,6 +202,7 @@ private:
   }
 
   double control_period_{0.02};
+  double d_filter_tau_{0.03};
   double net_buoyancy_{0.0};
   double odom_timeout_{0.5};
   double desired_z_{0.0};
@@ -181,12 +216,13 @@ private:
   double surge_command_{0.0};
   double sway_command_{0.0};
   std::array<double, 3> rpy_{};
-  std::array<double, 3> angular_rate_{};
+  std::array<double, 3> raw_body_angular_rate_{};
+  std::array<double, 3> filtered_body_angular_rate_{};
+  bool filter_initialized_{false};
   bool have_odom_{false};
   bool have_odom_stamp_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
   double odom_dt_{0.02};
-  double filtered_yaw_rate_{0.0};
   double saturation_scale_{1.0};
   int mode_{0};
   int cloud_admit_{0};
