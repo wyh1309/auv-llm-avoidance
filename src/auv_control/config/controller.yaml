@@ -2,6 +2,11 @@ depth_attitude_controller:
   ros__parameters:
     control_rate: 50.0
     d_filter_tau: 0.03
+    depth_source: sensor
+    depth_surface_z: 1.2
+    depth_water_density: 1000.0
+    depth_gravity: 9.81
+    depth_atmospheric_pressure: 101325.0
     # Temporary model values from docs/week5; replace after calibration.
     net_buoyancy: 2.3544
     desired_z: -2.0

@@ -66,6 +66,17 @@ def generate_launch_description():
         output='screen',
     )
 
+    depth_sensor = Node(
+        package='auv_control',
+        executable='depth_sensor_sim',
+        parameters=[
+            os.path.join(get_package_share_directory('auv_control'),
+                         'config', 'depth_sensor.yaml'),
+            {'noise_stddev_m': LaunchConfiguration('depth_sensor_noise_stddev')},
+        ],
+        output='screen',
+    )
+
     allocator = Node(
         package='auv_control',
         executable='thruster_allocator',
@@ -86,6 +97,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'enable_controller', default_value='false',
             description='Explicitly start the closed-loop controller node'),
+        DeclareLaunchArgument(
+            'depth_sensor_noise_stddev', default_value='0.01',
+            description='Depth sensor simulation white noise standard deviation in meters'),
         DeclareLaunchArgument(
             'controller_config',
             default_value=os.path.join(
@@ -116,5 +130,6 @@ def generate_launch_description():
         gz_sim,
         state_publisher,
         TimerAction(period=3.0, actions=[spawn_auv]),
-        TimerAction(period=4.0, actions=[thruster_bridge, allocator, controller]),
+        TimerAction(period=1.0, actions=[thruster_bridge, depth_sensor]),
+        TimerAction(period=4.0, actions=[allocator, controller]),
     ])

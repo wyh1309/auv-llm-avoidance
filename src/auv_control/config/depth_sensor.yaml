@@ -1,0 +1,10 @@
+depth_sensor_sim:
+  ros__parameters:
+    noise_stddev_m: 0.01
+    bias_m: 0.0
+    bandwidth_hz: 5.0
+    water_density: 1000.0
+    gravity: 9.81
+    surface_z: 1.2
+    atmospheric_pressure: 101325.0
+    random_seed: 9

@@ -9,6 +9,7 @@
 #include <geometry_msgs/msg/wrench.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/fluid_pressure.hpp>
 #include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 
@@ -76,6 +77,11 @@ public:
   {
     control_period_ = 1.0 / declare_parameter("control_rate", 50.0);
     d_filter_tau_ = declare_parameter("d_filter_tau", 0.03);
+    depth_source_ = declare_parameter("depth_source", "sensor");
+    surface_z_ = declare_parameter("depth_surface_z", 1.2);
+    water_density_ = declare_parameter("depth_water_density", 1000.0);
+    gravity_ = declare_parameter("depth_gravity", 9.81);
+    atmospheric_pressure_ = declare_parameter("depth_atmospheric_pressure", 101325.0);
     net_buoyancy_ = declare_parameter("net_buoyancy", 0.0);
     odom_timeout_ = declare_parameter("odom_timeout", 0.5);
     desired_z_ = declare_parameter("desired_z", 0.0);
@@ -98,6 +104,9 @@ public:
     saturation_sub_ = create_subscription<std_msgs::msg::Float64>(
       "/thrust_saturation", 10,
       std::bind(&DepthAttitudeController::on_saturation, this, std::placeholders::_1));
+    depth_sub_ = create_subscription<sensor_msgs::msg::FluidPressure>(
+      "/depth_sensor", 10,
+      std::bind(&DepthAttitudeController::on_depth, this, std::placeholders::_1));
     timer_ = rclcpp::create_timer(
       this, get_clock(), rclcpp::Duration::from_seconds(control_period_),
       std::bind(&DepthAttitudeController::on_timer, this));
@@ -124,6 +133,7 @@ private:
       pose.orientation.z, pose.orientation.w};
     rpy_ = rpy_from_quaternion(orientation);
     z_ = pose.position.z;
+    odom_z_ = pose.position.z;
     z_rate_ = twist.linear.z;
     const Quaternion inverse_orientation{
       -orientation.x, -orientation.y, -orientation.z, orientation.w};
@@ -154,10 +164,23 @@ private:
     saturation_scale_ = msg->data;
   }
 
+  void on_depth(const sensor_msgs::msg::FluidPressure::SharedPtr msg)
+  {
+    const double depth_below_surface =
+      (msg->fluid_pressure - atmospheric_pressure_) / (water_density_ * gravity_);
+    sensor_z_ = surface_z_ - depth_below_surface;
+    last_depth_time_ = rclcpp::Time(msg->header.stamp);
+    have_depth_sensor_ = true;
+  }
+
   void on_timer()
   {
     geometry_msgs::msg::Wrench wrench;
-    if (!have_odom_ || (now() - last_odom_time_).seconds() > odom_timeout_) {
+    const bool depth_unavailable = depth_source_ == "sensor" &&
+      (!have_depth_sensor_ || (now() - last_depth_time_).seconds() > odom_timeout_);
+    if (!have_odom_ || (now() - last_odom_time_).seconds() > odom_timeout_ ||
+      depth_unavailable)
+    {
       depth_pid_.reset();
       roll_pid_.reset();
       pitch_pid_.reset();
@@ -169,6 +192,7 @@ private:
     const double min_dt = 0.5 * control_period_;
     const double max_dt = 3.0 * control_period_;
     const double dt = std::clamp(odom_dt_, min_dt, max_dt);
+    z_ = depth_source_ == "sensor" ? sensor_z_ : odom_z_;
     const double alpha = dt / (d_filter_tau_ + dt);
     if (!filter_initialized_) {
       filtered_body_angular_rate_ = raw_body_angular_rate_;
@@ -203,6 +227,11 @@ private:
 
   double control_period_{0.02};
   double d_filter_tau_{0.03};
+  std::string depth_source_{"sensor"};
+  double surface_z_{1.2};
+  double water_density_{1000.0};
+  double gravity_{9.81};
+  double atmospheric_pressure_{101325.0};
   double net_buoyancy_{0.0};
   double odom_timeout_{0.5};
   double desired_z_{0.0};
@@ -212,6 +241,8 @@ private:
   double surge_gain_{50.0};
   double sway_gain_{50.0};
   double z_{0.0};
+  double odom_z_{0.0};
+  double sensor_z_{0.0};
   double z_rate_{0.0};
   double surge_command_{0.0};
   double sway_command_{0.0};
@@ -219,9 +250,11 @@ private:
   std::array<double, 3> raw_body_angular_rate_{};
   std::array<double, 3> filtered_body_angular_rate_{};
   bool filter_initialized_{false};
+  bool have_depth_sensor_{false};
   bool have_odom_{false};
   bool have_odom_stamp_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_depth_time_{0, 0, RCL_ROS_TIME};
   double odom_dt_{0.02};
   double saturation_scale_{1.0};
   int mode_{0};
@@ -237,6 +270,7 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Wrench>::SharedPtr applied_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr saturation_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::FluidPressure>::SharedPtr depth_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 
