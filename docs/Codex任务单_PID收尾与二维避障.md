@@ -414,7 +414,7 @@ ros2 run auv_control imu_odom_compare --duration 10 --out ~/auv_ws/logs/t2_frame
 
 ## 4 阶段 B：控制通道
 
-### T3 分配器饱和时保住深度与姿态通道
+### T3 分配器饱和时保住深度与姿态通道 [已验收 2026-11-21]
 
 **目的**：现在 `thruster_allocator` 的饱和处理是全局等比缩放：
 
@@ -452,6 +452,10 @@ ros2 topic echo /thrust_saturation
 - `scale` 降到 1 以下时，`/cmd_wrench_applied` 的 `force.z` 仍在请求值的 95% 以上。
 - `force.z` 偏差 > 5% 而 torque 明显下降，说明优先级生效。
 - 空载（只给 `force.z`，无力矩）时 `scale` 回到 1.0。
+
+实现记录：水平推进器 `(1,2,7,8)` 与垂向推进器 `(3,4,5,6)` 分别计算并施加 scale；保留 `/thrust_saturation` 作为两组 scale 的较小值，新增 `/thrust_saturation_horizontal`、`/thrust_saturation_vertical`，并通过分配矩阵反算发布 `/cmd_wrench_applied`。独立缩放后会留下小的组间交叉项，实际 wrench 以 applied topic 为准。
+
+验收输入 `force.z=-2.3544 N, torque.z=20.0 N m` 的结果：水平 scale `0.277186`、垂向 scale `1.0`、全局 scale `0.277186`；applied `force.z=-2.3544 N`，applied `torque.z=5.54372 N m`。因此水平组饱和时配平力没有被同比缩小。重放脚本：`ros2 run auv_control test_allocator_groups /tmp/t3_allocator_groups.csv`；原始记录：`logs/t3_allocator_groups.csv`。
 
 ---
 

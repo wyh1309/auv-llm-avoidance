@@ -25,10 +25,16 @@ public:
       const auto topic = "/thruster_" + std::to_string(i + 1) + "/thrust";
       publishers_[i] = create_publisher<std_msgs::msg::Float64>(topic, 10);
     }
+    applied_publisher_ = create_publisher<geometry_msgs::msg::Wrench>(
+      "/cmd_wrench_applied", 10);
     subscription_ = create_subscription<geometry_msgs::msg::Wrench>(
       "/cmd_wrench", 10,
       std::bind(&ThrusterAllocator::on_cmd_wrench, this, std::placeholders::_1));
     saturation_publisher_ = create_publisher<std_msgs::msg::Float64>("/thrust_saturation", 10);
+    horizontal_saturation_publisher_ = create_publisher<std_msgs::msg::Float64>(
+      "/thrust_saturation_horizontal", 10);
+    vertical_saturation_publisher_ = create_publisher<std_msgs::msg::Float64>(
+      "/thrust_saturation_vertical", 10);
 
     RCLCPP_INFO(get_logger(), "Thruster allocator ready; listening on /cmd_wrench");
   }
@@ -68,19 +74,31 @@ private:
     // Minimum-norm least-squares allocation accommodates the redundant thruster layout.
     Eigen::Matrix<double, 8, 1> thrusts =
       allocation_.completeOrthogonalDecomposition().solve(command);
-    double scale = 1.0;
-    for (Eigen::Index i = 0; i < thrusts.size(); ++i) {
-      const double limit = thrusts[i] >= 0.0 ? max_thrust_[static_cast<std::size_t>(i)] :
-        -min_thrust_[static_cast<std::size_t>(i)];
-      if (std::abs(thrusts[i]) > 1e-9) {
-        scale = std::min(scale, limit / std::abs(thrusts[i]));
-      }
+    constexpr std::array<Eigen::Index, 4> horizontal{{0, 1, 6, 7}};
+    constexpr std::array<Eigen::Index, 4> vertical{{2, 3, 4, 5}};
+    const double horizontal_scale = group_scale(thrusts, horizontal);
+    const double vertical_scale = group_scale(thrusts, vertical);
+    for (const auto index : horizontal) {
+      thrusts[index] *= horizontal_scale;
     }
-    scale = std::clamp(scale, 0.0, 1.0);
-    thrusts *= scale;
-    auto saturation = std_msgs::msg::Float64();
-    saturation.data = scale;
-    saturation_publisher_->publish(saturation);
+    for (const auto index : vertical) {
+      thrusts[index] *= vertical_scale;
+    }
+
+    publish_scale(horizontal_saturation_publisher_, horizontal_scale);
+    publish_scale(vertical_saturation_publisher_, vertical_scale);
+    publish_scale(saturation_publisher_, std::min(horizontal_scale, vertical_scale));
+
+    const Eigen::Matrix<double, 6, 1> applied = allocation_ * thrusts;
+    geometry_msgs::msg::Wrench applied_message;
+    applied_message.force.x = applied[0];
+    applied_message.force.y = applied[1];
+    applied_message.force.z = applied[2];
+    applied_message.torque.x = applied[3];
+    applied_message.torque.y = applied[4];
+    applied_message.torque.z = applied[5];
+    applied_publisher_->publish(applied_message);
+
     for (Eigen::Index i = 0; i < thrusts.size(); ++i) {
       auto message = std_msgs::msg::Float64();
       message.data = std::clamp(
@@ -90,11 +108,39 @@ private:
     }
   }
 
+  template<std::size_t N>
+  double group_scale(
+    const Eigen::Matrix<double, 8, 1> & thrusts,
+    const std::array<Eigen::Index, N> & indices) const
+  {
+    double scale = 1.0;
+    for (const auto index : indices) {
+      const auto i = static_cast<std::size_t>(index);
+      const double limit = thrusts[index] >= 0.0 ? max_thrust_[i] : -min_thrust_[i];
+      if (std::abs(thrusts[index]) > 1e-9) {
+        scale = std::min(scale, limit / std::abs(thrusts[index]));
+      }
+    }
+    return std::clamp(scale, 0.0, 1.0);
+  }
+
+  void publish_scale(
+    const rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr & publisher,
+    double value)
+  {
+    std_msgs::msg::Float64 message;
+    message.data = value;
+    publisher->publish(message);
+  }
+
   Eigen::Matrix<double, 6, 8> allocation_{Eigen::Matrix<double, 6, 8>::Zero()};
   std::array<double, 8> max_thrust_{};
   std::array<double, 8> min_thrust_{};
   std::array<rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr, 8> publishers_;
+  rclcpp::Publisher<geometry_msgs::msg::Wrench>::SharedPtr applied_publisher_;
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr saturation_publisher_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr horizontal_saturation_publisher_;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr vertical_saturation_publisher_;
   rclcpp::Subscription<geometry_msgs::msg::Wrench>::SharedPtr subscription_;
 };
 
