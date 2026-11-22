@@ -1,0 +1,2 @@
+[INFO] [1795316456.277258505] [step_logger]: Logging /odom header.stamp for 12.000 s to /home/yihan/auv_ws/logs/t10_responses_round1/pitch/pitch_step.csv
+[INFO] [1795316461.938770532] [step_logger]: accepted desired_pitch=0.100000

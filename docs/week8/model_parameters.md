@@ -106,9 +106,9 @@
 | `desired_roll/pitch/yaw` | 0,0,0 rad | 3 | 演示任务设定值，非物理模型参数。 |
 | `surge_gain/sway_gain` | 50,50 | 4 | 控制器输出缩放/工程调参，尚未完成独立可观测性验证。 |
 | `odom_timeout` | 0.5 s | 4 | 通信超时保护阈值，无物理含义，未单独标定。 |
-| depth PID | `kp=13.20, ki=0.5, kd=23.76, out=[-50,50]` | 4 | 工程整定参数，尚未完成 T10 整定。 |
-| roll PID | `kp=0.50, ki=0, kd=0.71, out=[-7,7]` | 4 | 工程整定参数，尚未完成 T10 整定。 |
-| pitch PID | `kp=1.00, ki=0, kd=1.19, out=[-6,6]` | 4 | 工程整定参数，尚未完成 T10 整定。 |
+| depth PID | `kp=13.20, ki=0.20, kd=26.00, out=[-50,50]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
+| roll PID | `kp=3.00, ki=1.50, kd=1.30, out=[-7,7]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
+| pitch PID | `kp=1.50, ki=1.50, kd=1.40, out=[-6,6]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
 | yaw PID | `kp=0.83, ki=0.05, kd=0.89, out=[-5,5]` | 4 | 工程整定参数，尚未完成 T10 整定。 |
 
 ## 改参规则

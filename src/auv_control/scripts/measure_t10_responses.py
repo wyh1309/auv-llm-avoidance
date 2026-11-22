@@ -9,12 +9,17 @@ import time
 from pathlib import Path
 
 import yaml
+import sys
+
+SOURCE_SCRIPTS = Path(os.environ.get('AUV_WS_ROOT', '/home/yihan/auv_ws')) / 'src' / 'auv_control' / 'scripts'
+sys.path.insert(0, str(SOURCE_SCRIPTS))
+from t10_criteria import calculate_metrics
 
 
 ROOT = Path(__file__).resolve().parents[3]
 if not (ROOT / 'src' / 'auv_control').is_dir():
     ROOT = Path(os.environ.get('AUV_WS_ROOT', '/home/yihan/auv_ws'))
-OUT = ROOT / 'logs' / 't10_responses'
+OUT = ROOT / os.environ.get('T10_OUTPUT_DIR', 'logs/t10_responses_round1')
 DEEP_CONFIG = OUT / 'controller_deep_baseline.yaml'
 CASES = [
     ('depth', 0.2, -40.0, 'z'),
@@ -77,7 +82,7 @@ def run_case(axis, amplitude, baseline, field):
         stop_group(launch)
         launch_log.close()
 
-    odom_path = (case_dir / f'{axis}_step.odom.csv' if axis == 'yaw' else output)
+    odom_path = case_dir / f'{axis}_step.odom.csv'
     with odom_path.open(newline='') as stream:
         rows = list(csv.DictReader(stream))
     if not rows:
@@ -94,6 +99,16 @@ def run_case(axis, amplitude, baseline, field):
     signed_response = (values[-1] - initial) * (1.0 if amplitude > 0.0 else -1.0)
     peak_signed = max((value - initial) * (1.0 if amplitude > 0.0 else -1.0)
                       for stamp, value in zip(t, values) if stamp >= 5.0)
+    with output.open(newline='') as stream:
+        state_rows = list(csv.DictReader(stream))
+    saturation_values = [float(row['saturation_scale']) for row in state_rows]
+    metric_rows = []
+    for row in rows:
+        metric_row = {'t': row['t'], axis: row[field]}
+        metric_rows.append(metric_row)
+    metrics = calculate_metrics(metric_rows, axis, amplitude, baseline,
+                                step_time=5.0,
+                                saturation_values=saturation_values)
     result = {
         'axis': axis, 'amplitude': amplitude, 'baseline_target': baseline,
         'target_after_step': target, 'rows': len(rows), 't_end': t[-1],
@@ -105,6 +120,7 @@ def run_case(axis, amplitude, baseline, field):
         'peak_overshoot_beyond_command': peak_signed - abs(amplitude),
         'measurement_field': field,
         'odom_csv': str(odom_path),
+        **metrics,
     }
     return result
 

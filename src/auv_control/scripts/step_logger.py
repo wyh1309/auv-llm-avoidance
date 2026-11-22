@@ -61,10 +61,10 @@ class StepLogger(Node):
         self.step_sent = False
         self.step_requested = False
         self.state_rows = []
-        self.state_mode = axis == "yaw"
+        self.state_mode = axis is not None
 
         self.output.parent.mkdir(parents=True, exist_ok=True)
-        odom_path = self.output.with_name(self.output.stem + ".odom.csv") if self.state_mode else self.output
+        odom_path = self.output.with_name(self.output.stem + ".odom.csv")
         raw_path = odom_path.with_suffix(".raw.csv")
         self.file = odom_path.open("w", newline="")
         self.raw_file = raw_path.open("w", newline="")
