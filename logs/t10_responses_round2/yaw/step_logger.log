@@ -1,0 +1,2 @@
+[INFO] [1795318878.991128178] [step_logger]: Logging /odom header.stamp for 32.000 s to /home/yihan/auv_ws/logs/t10_responses_round2/yaw/yaw_step.csv
+[INFO] [1795318893.194187929] [step_logger]: accepted desired_yaw=0.100000

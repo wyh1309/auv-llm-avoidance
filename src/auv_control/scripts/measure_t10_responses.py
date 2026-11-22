@@ -19,7 +19,9 @@ from t10_criteria import calculate_metrics
 ROOT = Path(__file__).resolve().parents[3]
 if not (ROOT / 'src' / 'auv_control').is_dir():
     ROOT = Path(os.environ.get('AUV_WS_ROOT', '/home/yihan/auv_ws'))
-OUT = ROOT / os.environ.get('T10_OUTPUT_DIR', 'logs/t10_responses_round1')
+OUT = ROOT / os.environ.get('T10_OUTPUT_DIR', 'logs/t10_responses_round2')
+STEP_AFTER = 12.0
+DURATION = 32.0
 DEEP_CONFIG = OUT / 'controller_deep_baseline.yaml'
 CASES = [
     ('depth', 0.2, -40.0, 'z'),
@@ -61,10 +63,10 @@ def run_case(axis, amplitude, baseline, field):
         logger = subprocess.Popen([
             'ros2', 'run', 'auv_control', 'step_logger', '--axis', axis,
             '--amp', str(amplitude), '--baseline', str(baseline),
-            '--step-after', '5', '--duration', '12', '--out', str(output)],
+            '--step-after', str(STEP_AFTER), '--duration', str(DURATION), '--out', str(output)],
             cwd=ROOT, stdout=logger_log, stderr=subprocess.STDOUT,
             start_new_session=True, env=env)
-        code = logger.wait(timeout=90)
+        code = logger.wait(timeout=150)
         if code:
             raise RuntimeError(f'{axis} step_logger exited with {code}')
         logger_log.flush()
@@ -89,16 +91,14 @@ def run_case(axis, amplitude, baseline, field):
         raise RuntimeError(f'{axis}: empty odometry CSV')
     t = [float(row['t']) for row in rows]
     values = [float(row[field]) for row in rows]
-    pre = [value for stamp, value in zip(t, values) if 0.5 <= stamp < 4.8]
-    post = [value for stamp, value in zip(t, values) if 10.0 <= stamp <= 12.0]
-    if not pre or not post:
+    pre = [value for stamp, value in zip(t, values) if 0.5 <= stamp < STEP_AFTER - 0.2]
+    steady = [value for stamp, value in zip(t, values) if stamp >= DURATION - 2.0]
+    if not pre or not steady:
         raise RuntimeError(f'{axis}: insufficient pre/post samples')
     initial = statistics.mean(pre)
-    final = statistics.mean(post)
+    final = statistics.mean(steady)
     target = baseline + amplitude
     signed_response = (values[-1] - initial) * (1.0 if amplitude > 0.0 else -1.0)
-    peak_signed = max((value - initial) * (1.0 if amplitude > 0.0 else -1.0)
-                      for stamp, value in zip(t, values) if stamp >= 5.0)
     with output.open(newline='') as stream:
         state_rows = list(csv.DictReader(stream))
     saturation_values = [float(row['saturation_scale']) for row in state_rows]
@@ -107,7 +107,7 @@ def run_case(axis, amplitude, baseline, field):
         metric_row = {'t': row['t'], axis: row[field]}
         metric_rows.append(metric_row)
     metrics = calculate_metrics(metric_rows, axis, amplitude, baseline,
-                                step_time=5.0,
+                                step_time=STEP_AFTER, duration=DURATION,
                                 saturation_values=saturation_values)
     result = {
         'axis': axis, 'amplitude': amplitude, 'baseline_target': baseline,
@@ -116,8 +116,9 @@ def run_case(axis, amplitude, baseline, field):
         'z_min': min(float(row['z']) for row in rows),
         'z_max': max(float(row['z']) for row in rows),
         'final_error_to_target': final - target,
-        'step_direction_peak_response': peak_signed,
-        'peak_overshoot_beyond_command': peak_signed - abs(amplitude),
+        'step_direction_peak_response': (metrics['peak_value'] - initial) *
+                                        (1.0 if amplitude > 0.0 else -1.0),
+        'peak_overshoot_beyond_command': max(0.0, metrics['overshoot_fraction']) * abs(amplitude),
         'measurement_field': field,
         'odom_csv': str(odom_path),
         **metrics,

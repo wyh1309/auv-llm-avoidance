@@ -106,9 +106,9 @@
 | `desired_roll/pitch/yaw` | 0,0,0 rad | 3 | 演示任务设定值，非物理模型参数。 |
 | `surge_gain/sway_gain` | 50,50 | 4 | 控制器输出缩放/工程调参，尚未完成独立可观测性验证。 |
 | `odom_timeout` | 0.5 s | 4 | 通信超时保护阈值，无物理含义，未单独标定。 |
-| depth PID | `kp=13.20, ki=0.20, kd=26.00, out=[-50,50]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
-| roll PID | `kp=3.00, ki=1.50, kd=1.30, out=[-7,7]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
-| pitch PID | `kp=1.50, ki=1.50, kd=1.40, out=[-6,6]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md`。 |
+| depth PID | `kp=13.20, ki=0.20, kd=26.00, out=[-50,50]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md` 与 `logs/t10_responses_round2/depth/depth_step.odom.csv`。 |
+| roll PID | `kp=3.00, ki=1.50, kd=1.30, out=[-7,7]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md` 与 `logs/t10_responses_round2/roll/roll_step.odom.csv`。 |
+| pitch PID | `kp=1.50, ki=1.50, kd=1.40, out=[-6,6]` | 4 | T10 已整定，证据见 `docs/week8/pid_tuning_table.md` 与 `logs/t10_responses_round2/pitch/pitch_step.odom.csv`。 |
 | yaw PID | `kp=0.83, ki=0.05, kd=0.89, out=[-5,5]` | 4 | 工程整定参数，尚未完成 T10 整定。 |
 
 ## 改参规则
