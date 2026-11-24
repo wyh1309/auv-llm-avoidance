@@ -191,8 +191,7 @@ private:
     z_rate_ = twist.linear.z;
     const Quaternion inverse_orientation{
       -orientation.x, -orientation.y, -orientation.z, orientation.w};
-    raw_body_linear_velocity_ = rotate_vector(inverse_orientation,
-      {twist.linear.x, twist.linear.y, twist.linear.z});
+    raw_body_linear_velocity_ = {twist.linear.x, twist.linear.y, twist.linear.z};
     raw_body_angular_rate_ = rotate_vector(inverse_orientation,
       {twist.angular.x, twist.angular.y, twist.angular.z});
     const rclcpp::Time odom_time(msg->header.stamp);
@@ -269,7 +268,6 @@ private:
     const double wz_cmd = std::clamp(yaw_rate_command_, -wz_max_, wz_max_);
     const bool command_clamped = vx_cmd != surge_command_ ||
       vy_cmd != sway_command_ || wz_cmd != yaw_rate_command_;
-    mode_ = command_clamped ? 1 : 0;
     if (vel_mode_ == "velocity") {
       wrench.force.x = k_q_surge_ * vx_cmd * std::abs(vx_cmd) +
         surge_vel_pid_.update(vx_cmd - raw_body_linear_velocity_[0], 0.0, dt);
@@ -301,7 +299,7 @@ private:
       saturation_scale_, static_cast<double>(mode_), z_,
       static_cast<double>(cloud_admit_), dt,
       vx_cmd, raw_body_linear_velocity_[0], vy_cmd, raw_body_linear_velocity_[1],
-      wz_cmd, filtered_body_angular_rate_[2]};
+      wz_cmd, filtered_body_angular_rate_[2], static_cast<double>(command_clamped)};
     state_pub_->publish(state);
   }
 

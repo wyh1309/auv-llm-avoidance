@@ -1,26 +1,26 @@
-[INFO] [launch]: All log files can be found below /tmp/ros-log/2026-11-24-11-00-20-133537-yihan-virtual-machine-4486
+[INFO] [launch]: All log files can be found below /tmp/ros-log/2026-11-24-11-55-26-554570-yihan-virtual-machine-7426
 [INFO] [launch]: Default logging verbosity is set to INFO
-[INFO] [ign gazebo-1]: process started with pid [4502]
-[INFO] [robot_state_publisher-2]: process started with pid [4504]
-[robot_state_publisher-2] [WARN] [1795489220.556741232] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
-[robot_state_publisher-2] [INFO] [1795489220.556886239] [robot_state_publisher]: got segment base_link
-[robot_state_publisher-2] [INFO] [1795489220.556966948] [robot_state_publisher]: got segment buoyancy_link
-[robot_state_publisher-2] [INFO] [1795489220.556975873] [robot_state_publisher]: got segment thruster_1
-[robot_state_publisher-2] [INFO] [1795489220.556982800] [robot_state_publisher]: got segment thruster_1_prop
-[robot_state_publisher-2] [INFO] [1795489220.556989577] [robot_state_publisher]: got segment thruster_2
-[robot_state_publisher-2] [INFO] [1795489220.556996137] [robot_state_publisher]: got segment thruster_2_prop
-[robot_state_publisher-2] [INFO] [1795489220.557002753] [robot_state_publisher]: got segment thruster_3
-[robot_state_publisher-2] [INFO] [1795489220.557009301] [robot_state_publisher]: got segment thruster_3_prop
-[robot_state_publisher-2] [INFO] [1795489220.557015847] [robot_state_publisher]: got segment thruster_4
-[robot_state_publisher-2] [INFO] [1795489220.557022374] [robot_state_publisher]: got segment thruster_4_prop
-[robot_state_publisher-2] [INFO] [1795489220.557029049] [robot_state_publisher]: got segment thruster_5
-[robot_state_publisher-2] [INFO] [1795489220.557035626] [robot_state_publisher]: got segment thruster_5_prop
-[robot_state_publisher-2] [INFO] [1795489220.557042163] [robot_state_publisher]: got segment thruster_6
-[robot_state_publisher-2] [INFO] [1795489220.557048776] [robot_state_publisher]: got segment thruster_6_prop
-[robot_state_publisher-2] [INFO] [1795489220.557055303] [robot_state_publisher]: got segment thruster_7
-[robot_state_publisher-2] [INFO] [1795489220.557061815] [robot_state_publisher]: got segment thruster_7_prop
-[robot_state_publisher-2] [INFO] [1795489220.557068383] [robot_state_publisher]: got segment thruster_8
-[robot_state_publisher-2] [INFO] [1795489220.557074909] [robot_state_publisher]: got segment thruster_8_prop
+[INFO] [ign gazebo-1]: process started with pid [7438]
+[INFO] [robot_state_publisher-2]: process started with pid [7440]
+[robot_state_publisher-2] [WARN] [1795492526.855007660] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1795492526.855114741] [robot_state_publisher]: got segment base_link
+[robot_state_publisher-2] [INFO] [1795492526.855185648] [robot_state_publisher]: got segment buoyancy_link
+[robot_state_publisher-2] [INFO] [1795492526.855192816] [robot_state_publisher]: got segment thruster_1
+[robot_state_publisher-2] [INFO] [1795492526.855198391] [robot_state_publisher]: got segment thruster_1_prop
+[robot_state_publisher-2] [INFO] [1795492526.855203653] [robot_state_publisher]: got segment thruster_2
+[robot_state_publisher-2] [INFO] [1795492526.855208911] [robot_state_publisher]: got segment thruster_2_prop
+[robot_state_publisher-2] [INFO] [1795492526.855214058] [robot_state_publisher]: got segment thruster_3
+[robot_state_publisher-2] [INFO] [1795492526.855219224] [robot_state_publisher]: got segment thruster_3_prop
+[robot_state_publisher-2] [INFO] [1795492526.855224312] [robot_state_publisher]: got segment thruster_4
+[robot_state_publisher-2] [INFO] [1795492526.855229398] [robot_state_publisher]: got segment thruster_4_prop
+[robot_state_publisher-2] [INFO] [1795492526.855234501] [robot_state_publisher]: got segment thruster_5
+[robot_state_publisher-2] [INFO] [1795492526.855239530] [robot_state_publisher]: got segment thruster_5_prop
+[robot_state_publisher-2] [INFO] [1795492526.855244650] [robot_state_publisher]: got segment thruster_6
+[robot_state_publisher-2] [INFO] [1795492526.855249674] [robot_state_publisher]: got segment thruster_6_prop
+[robot_state_publisher-2] [INFO] [1795492526.855254749] [robot_state_publisher]: got segment thruster_7
+[robot_state_publisher-2] [INFO] [1795492526.855259818] [robot_state_publisher]: got segment thruster_7_prop
+[robot_state_publisher-2] [INFO] [1795492526.855264861] [robot_state_publisher]: got segment thruster_8
+[robot_state_publisher-2] [INFO] [1795492526.855269878] [robot_state_publisher]: got segment thruster_8_prop
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mIgnition Gazebo Server v[0m[1;32m6.18.0[0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mLoading SDF world file[[0m[1;32m/home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf[0m[1;32m].[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing entity system service on [[0m[1;32m/[0m[1;32mentity/system/add[0m[1;32m][0m[1;32m[0m
@@ -51,26 +51,25 @@
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mLoaded level [[0m[1;32m3[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing world controls on [[0m[1;32m/world/auv_underwater[0m[1;32m/control], [[0m[1;32m/world/auv_underwater[0m[1;32m/control/state] and [[0m[1;32m/world/auv_underwater[0m[1;32m/playback/control][0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing GUI information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mgui/info[0m[1;32m][0m[1;32m[0m
-[INFO] [parameter_bridge-3]: process started with pid [4525]
-[INFO] [depth_sensor_sim-4]: process started with pid [4527]
-[parameter_bridge-3] [INFO] [1795489222.576169898] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (ignition.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.578609028] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_1/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_1_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.580498946] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_2/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_2_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.581260382] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_3/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_3_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.581824972] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_4/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_4_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.582316131] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_5/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_5_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.582691180] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_6/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_6_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.583227728] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_7/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_7_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.583897240] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_8/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_8_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.584516824] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/auv/odometry (ignition.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.586608482] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/imu/data (ignition.msgs.IMU) -> /imu/data (sensor_msgs/msg/Imu)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1795489222.588400598] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/scan (ignition.msgs.LaserScan) -> /scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
-[INFO] [create-5]: process started with pid [4558]
-[create-5] [INFO] [1795489223.874905372] [ros_gz_sim]: Requesting list of world names.
-[create-5] [INFO] [1795489224.082641935] [ros_gz_sim]: Waiting messages on topic [/robot_description].
-[create-5] [INFO] [1795489224.098793413] [ros_gz_sim]: Requested creation of entity.
-[create-5] [INFO] [1795489224.098853522] [ros_gz_sim]: OK creation of entity.
-[INFO] [create-5]: process has finished cleanly [pid 4558]
+[INFO] [parameter_bridge-3]: process started with pid [7464]
+[INFO] [depth_sensor_sim-4]: process started with pid [7466]
+[parameter_bridge-3] [INFO] [1795492529.213636944] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (ignition.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.215700095] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_1/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_1_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.217400023] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_2/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_2_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.218155401] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_3/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_3_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.219077695] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_4/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_4_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.220313952] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_5/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_5_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.221491163] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_6/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_6_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.223703333] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_7/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_7_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.225514115] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_8/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_8_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.226483434] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/auv/odometry (ignition.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.229951403] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/imu/data (ignition.msgs.IMU) -> /imu/data (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795492529.232502928] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/scan (ignition.msgs.LaserScan) -> /scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
+[INFO] [create-5]: process started with pid [7497]
+[create-5] [INFO] [1795492529.872015122] [ros_gz_sim]: Requesting list of world names.
+[create-5] [INFO] [1795492530.075250772] [ros_gz_sim]: Waiting messages on topic [/robot_description].
+[create-5] [INFO] [1795492530.088469052] [ros_gz_sim]: Requested creation of entity.
+[create-5] [INFO] [1795492530.088529596] [ros_gz_sim]: OK creation of entity.
 [ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_1_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mWorld [[0m[1;32mauv_underwater[0m[1;32m] initialized with [[0m[1;32mdefault_physics[0m[1;32m] physics profile.[0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing world SDF generation service on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mgenerate_world_sdf[0m[1;32m][0m[1;32m[0m
@@ -86,8 +85,8 @@
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing scene information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mscene/info[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;36m[Dbg] [ImuSensor.cc:148] [0m[1;36mIMU data for [[0m[1;36mimu_box::base_link::imu_box_sensor[0m[1;36m] advertised on [[0m[1;36mimu_box/data[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing scene information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mscene/info[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing graph information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mscene/graph[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing full state on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mstate[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mServing full state (async) on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mstate_async[0m[1;32m][0m[1;32m[0m
@@ -138,19 +137,20 @@
 [ign gazebo-1] [1;36m[Dbg] [ImuSensor.cc:148] [0m[1;36mIMU data for [[0m[1;36mauv::base_link::imu_sensor[0m[1;36m] advertised on [[0m[1;36mimu/data[0m[1;36m][0m[1;36m[0m
 [ign gazebo-1] [1;32m[Msg] [0m[1;32mLoading plugin [[0m[1;32mignition-rendering-ogre2[0m[1;32m][0m[1;32m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m2[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
+[INFO] [create-5]: process has finished cleanly [pid 7497]
 [ign gazebo-1] libEGL warning: Not allowed to force software rendering when API explicitly selects a hardware device.
-[INFO] [thruster_allocator-6]: process started with pid [4621]
-[INFO] [depth_attitude_controller-7]: process started with pid [4623]
-[thruster_allocator-6] [INFO] [1795489224.530762548] [thruster_allocator]: Thruster allocator ready; listening on /cmd_wrench
-[depth_attitude_controller-7] [INFO] [1795489224.543351122] [depth_attitude_controller]: PID framework ready; publishing /cmd_wrench
-[parameter_bridge-3] [INFO] [1795489225.144042764] [ros_gz_bridge]: Passing message from ROS std_msgs/msg/Float64 to Gazebo gz.msgs.Double (showing msg only once per type)
+[INFO] [thruster_allocator-6]: process started with pid [7560]
+[INFO] [depth_attitude_controller-7]: process started with pid [7562]
+[depth_attitude_controller-7] [INFO] [1795492531.193289944] [depth_attitude_controller]: PID framework ready; publishing /cmd_wrench
+[thruster_allocator-6] [INFO] [1795492531.200700321] [thruster_allocator]: Thruster allocator ready; listening on /cmd_wrench
+[parameter_bridge-3] [INFO] [1795492531.671453237] [ros_gz_bridge]: Passing message from ROS std_msgs/msg/Float64 to Gazebo gz.msgs.Double (showing msg only once per type)
 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
-[depth_attitude_controller-7] [INFO] [1795489250.097056274] [rclcpp]: signal_handler(SIGINT/SIGTERM)
-[parameter_bridge-3] [INFO] [1795489250.097568947] [rclcpp]: signal_handler(SIGINT/SIGTERM)
-[robot_state_publisher-2] [INFO] [1795489250.097692210] [rclcpp]: signal_handler(SIGINT/SIGTERM)
-[thruster_allocator-6] [INFO] [1795489250.097751362] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[depth_attitude_controller-7] [INFO] [1795492564.838192303] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[thruster_allocator-6] [INFO] [1795492564.838220487] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-3] [INFO] [1795492564.838197576] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[robot_state_publisher-2] [INFO] [1795492564.838269290] [rclcpp]: signal_handler(SIGINT/SIGTERM)
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:501] [0m[1;36mCreating PostUpdate worker threads: [0m[1;36m13[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
@@ -165,8 +165,8 @@
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m10[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m11[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [RenderUtil.cc:2591] [0m[1;36mCreate scene [[0m[1;36mscene[0m[1;36m][0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:610] [Dbg] [Sensors.cc:284] [0m[1;36mRendering Thread initialized[0m[1;36m[Dbg] [Sensors.cc:610] [0m[1;36mInitialization needed[0m[1;36m[0m
-[ign gazebo-1] [1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:610] [0m[1;36mInitialization needed[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:284] [0m[1;36mRendering Thread initialized[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [Lidar.cc:138] [0m[1;36mLaser scans for [[0m[1;36mauv::base_link::horizontal_lidar[0m[1;36m] advertised on [[0m[1;36m/scan[0m[1;36m][0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [GpuLidarSensor.cc:163] [0m[1;36mLidar points for [[0m[1;36mauv::base_link::horizontal_lidar[0m[1;36m] advertised on [[0m[1;36m/scan/points[0m[1;36m][0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [SignalHandler.cc:141] [0m[1;36mReceived signal[[0m[1;36m2[0m[1;36m].[0m
@@ -174,22 +174,24 @@
 [ign gazebo-1] [1;36m[Dbg] [Sensors.cc:439] [0m[1;36mSensorsPrivate::Stop[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [Sensors.cc:425] [0m[1;36mSensorsPrivate::RenderThread stopped[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [gz.cc:410] [0m[1;36mShutting down ign-gazebo-server[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m4[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m9[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m10[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m8[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m3[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m5[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m6[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m7[0m[1;36m)[0m[1;36m[0m
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
-[INFO] [depth_attitude_controller-7]: process has finished cleanly [pid 4623]
-[INFO] [parameter_bridge-3]: process has finished cleanly [pid 4525]
-[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m11[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m9[0m[1;36m)[0m[1;36m
+[ign gazebo-1] [Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m8[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([Dbg] [SimulationRunner.cc:528] [Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m5[0m[1;36mExiting postupdate worker thread ([0m[1;36m8[0m[1;36m)Exiting postupdate worker thread ([0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[0m
+[ign gazebo-1] [1;36mExiting postupdate worker thread ([Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m0[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m)[0m[1;36m)[Dbg] [SimulationRunner.cc:528] [0m[1;36m[0m
+[ign gazebo-1] [1;36mExiting postupdate worker thread ([0m[1;36m7[0m[1;36m7[0m[1;36mExiting postupdate worker thread ([0m[1;36m0[0m[1;36m1[0m[1;36mExiting postupdate worker thread ([0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m)[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[0m
+[ign gazebo-1] [1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m10[0m[1;36mExiting postupdate worker thread ([0m[1;36m11[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[0m
+[ign gazebo-1] [1;36m6[0m[1;36m)[0m[1;36m[0m
 [ign gazebo-1] [1;36m[Dbg] [Sensors.cc:439] [0m[1;36mSensorsPrivate::Stop[0m[1;36m[0m
-[INFO] [thruster_allocator-6]: process has finished cleanly [pid 4621]
-[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 4504]
-[ERROR] [ign gazebo-1]: process has died [pid 4502, exit code -2, cmd 'ruby /usr/bin/ign gazebo -s -r -v 4 /home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf --force-version 6'].
-[INFO] [depth_sensor_sim-4]: process has finished cleanly [pid 4527]
+[ERROR] [ign gazebo-1]: process has died [pid 7438, exit code -2, cmd 'ruby /usr/bin/ign gazebo -s -r -v 4 /home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf --force-version 6'].
+[INFO] [parameter_bridge-3]: process has finished cleanly [pid 7464]
+[INFO] [thruster_allocator-6]: process has finished cleanly [pid 7560]
+[INFO] [depth_attitude_controller-7]: process has finished cleanly [pid 7562]
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 7440]
+[INFO] [depth_sensor_sim-4]: process has finished cleanly [pid 7466]

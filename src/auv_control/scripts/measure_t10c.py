@@ -7,6 +7,7 @@ import os
 import signal
 import statistics
 import subprocess
+import tempfile
 from pathlib import Path
 
 import rclpy
@@ -25,13 +26,14 @@ if not (ROOT / 'src' / 'auv_control').is_dir():
 STATE_FIELDS = ['desired_yaw','yaw_est','yaw_error','r_raw','r_filtered','tau_z_cmd',
                 'tau_z_applied','force_z_cmd','force_z_applied','saturation_scale',
                 'mode','z_est','cloud_admit','actual_dt','vx_cmd','vx_meas',
-                'vy_cmd','vy_meas','wz_cmd','wz_meas']
+                'vy_cmd','vy_meas','wz_cmd','wz_meas','cmd_clamped']
 
 class T10cRecorder(Node):
-    def __init__(self, a_duration, zero_duration, b_duration):
+    def __init__(self, yaw_settle_duration, a_duration, zero_duration, b_duration):
         super().__init__('t10c_recorder')
+        self.yaw_settle_duration = yaw_settle_duration
         self.a_duration, self.zero_duration, self.b_duration = a_duration, zero_duration, b_duration
-        self.sim = None; self.start = None; self.phase = 'A_surge'; self.rows = []
+        self.sim = None; self.start = None; self.phase = 'A2_yaw_settle'; self.rows = []
         self.param_future = None
         self.latest_odom = None; self.latest_state = None; self.mode_ack = []
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
@@ -54,7 +56,7 @@ class T10cRecorder(Node):
                             t.angular.x, t.angular.y, t.angular.z)
 
     def on_state(self, msg):
-        if len(msg.data) == 20: self.latest_state = list(msg.data)
+        if len(msg.data) == 21: self.latest_state = list(msg.data)
 
     def request_param(self, name, value):
         if not self.param_client.wait_for_service(timeout_sec=0.2):
@@ -79,12 +81,15 @@ class T10cRecorder(Node):
     def tick(self):
         if self.sim is None or self.start is None or self.latest_odom is None or self.latest_state is None: return
         t = self.sim - self.start
-        if self.phase == 'A_surge':
+        if self.phase == 'A2_yaw_settle':
+            self.command(0.0, 0.0)
+            if t >= self.yaw_settle_duration: self.phase = 'A_surge'
+        elif self.phase == 'A_surge':
             self.command(0.3, 0.0)
-            if t >= self.a_duration: self.phase = 'C_zero_after_surge'
+            if t >= self.yaw_settle_duration + self.a_duration: self.phase = 'C_zero_after_surge'
         elif self.phase == 'C_zero_after_surge':
             self.command(0.0, 0.0)
-            if t >= self.a_duration + self.zero_duration:
+            if t >= self.yaw_settle_duration + self.a_duration + self.zero_duration:
                 self.request_param('yaw_mode', 'rate'); self.phase = 'switching_yaw_mode'
         elif self.phase == 'switching_yaw_mode':
             self.command(0.0, 0.0)
@@ -92,7 +97,7 @@ class T10cRecorder(Node):
                 self.phase = 'B_yaw_rate'
         elif self.phase == 'B_yaw_rate':
             self.command(0.0, 0.3)
-            if t >= self.a_duration + self.zero_duration + self.b_duration: self.phase = 'done'
+            if t >= self.yaw_settle_duration + self.a_duration + self.zero_duration + self.b_duration: self.phase = 'done'
         if self.phase == 'done': self.command(0.0, 0.0)
         o, s = self.latest_odom, self.latest_state
         self.rows.append([t, self.phase, *o, *s])
@@ -116,7 +121,9 @@ def main():
     parser.add_argument('--out', type=Path, default=ROOT/'logs'/'t10c'); parser.add_argument('--axis', default='all')
     args = parser.parse_args(); args.out.mkdir(parents=True, exist_ok=True)
     config = yaml.safe_load((ROOT/'src/auv_control/config/controller.yaml').read_text())
-    params = config['depth_attitude_controller']['ros__parameters']; params['desired_z'] = -8.0
+    params = config['depth_attitude_controller']['ros__parameters']
+    params['desired_z'] = -8.0
+    params['desired_yaw'] = 0.8
     config_path = args.out/'controller_t10c.yaml'; config_path.write_text(yaml.safe_dump(config, sort_keys=False))
     env = os.environ.copy(); env['ROS_LOG_DIR']='/tmp/ros-log'; Path('/tmp/ros-log').mkdir(exist_ok=True)
     launch_log = (args.out/'launch.log').open('w')
@@ -124,7 +131,8 @@ def main():
         'world_name:=auv_underwater','spawn_z:=-8.0','enable_controller:=true','headless:=true',
         f'controller_config:={config_path}'], cwd=ROOT, stdout=launch_log, stderr=subprocess.STDOUT,
         start_new_session=True, env=env)
-    rclpy.init(); node = T10cRecorder(args.duration, 5.0, args.duration)
+    yaw_settle_duration, zero_duration = 8.0, 5.0
+    rclpy.init(); node = T10cRecorder(yaw_settle_duration, args.duration, zero_duration, args.duration)
     try:
         import time; deadline=time.monotonic()+300
         while rclpy.ok() and node.phase != 'done':
@@ -136,16 +144,33 @@ def main():
         stop_group(launch); launch_log.close()
     header=['sim_t','phase','stamp','x','y','z','yaw','vx_odom','vy_odom','vz','wx','wy','wz']+STATE_FIELDS
     csv_path=args.out/'t10c.csv'
-    with csv_path.open('w',newline='') as f:
+    csv_tmp = Path(tempfile.mkstemp(prefix='t10c-', suffix='.csv', dir=args.out)[1])
+    with csv_tmp.open('w',newline='') as f:
         w=csv.writer(f,lineterminator='\n'); w.writerow(header); w.writerows(node.rows)
-    a0,a1=0.0,args.duration; c0,c1=a1,a1+5.0; b0,b1=c1,c1+args.duration
+    os.replace(csv_tmp, csv_path)
+    a0,a1=yaw_settle_duration,yaw_settle_duration+args.duration
+    c0,c1=a1,a1+zero_duration; b0,b1=c1,c1+args.duration
+    a_rows = [r for r in node.rows if a0 <= float(r[0]) <= a1]
+    vx_settle_time = float('nan')
+    for row in a_rows:
+        if abs(float(row[28]) - 0.3) < 0.05 and all(abs(float(future[28]) - 0.3) < 0.05 for future in a_rows[a_rows.index(row):]):
+            vx_settle_time = float(row[0]) - a0
+            break
+    b_rows = [r for r in node.rows if b1 - 2.0 <= float(r[0]) <= b1]
+    tau_cmd_mean = mean(node.rows, 18, b1-2.0, b1)
+    tau_applied_mean = mean(node.rows, 19, b1-2.0, b1)
+    wz_mean = mean(node.rows, 32, b1-2.0, b1)
     result={'rows':len(node.rows),'z_min':min(float(r[5]) for r in node.rows),'z_max':max(float(r[5]) for r in node.rows),
       'vx_steady_error':abs(0.3-mean(node.rows,28,a1-2,a1)),
       'wz_steady_error':abs(0.3-mean(node.rows,32,b1-2,b1)),
+      'vx_settle_time_s':vx_settle_time,
       'vx_zero_residual':abs(mean(node.rows,28,c1-2,c1)),
       'saturation_min':min(float(r[22]) for r in node.rows),'saturation_mean':statistics.mean(float(r[22]) for r in node.rows),
+      'tau_z_cmd_mean':tau_cmd_mean,'tau_z_applied_mean':tau_applied_mean,
+      'yaw_rate_mean':wz_mean,
+      'nRabsR_effective':tau_applied_mean / (wz_mean * wz_mean) if wz_mean else float('nan'),
       'accepted':';'.join(node.mode_ack),'csv':str(csv_path)}
-    result['verdict']='PASS' if result['vx_steady_error']<.05 and result['wz_steady_error']<.05 and result['vx_zero_residual']<.05 and result['saturation_min']>=.9 and min(result['z_min'],result['z_max']) < -1.5 else 'FAIL'
+    result['verdict']='PASS' if result['vx_steady_error']<.05 and result['wz_steady_error']<.05 and result['vx_zero_residual']<.05 and result['saturation_min']>=.9 and result['vx_settle_time_s'] < 8.0 and min(result['z_min'],result['z_max']) < -1.5 else 'FAIL'
     with (args.out/'summary.csv').open('w',newline='') as f:
         w=csv.DictWriter(f,fieldnames=list(result)); w.writeheader(); w.writerow(result)
     print(' '.join(f'{k}={v}' for k,v in result.items()))

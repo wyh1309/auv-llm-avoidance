@@ -16,6 +16,7 @@ FIELDS = [
     'tau_z_applied', 'force_z_cmd', 'force_z_applied', 'saturation_scale',
     'mode', 'z_est', 'cloud_admit', 'actual_dt']
 FIELDS += ['vx_cmd', 'vx_meas', 'vy_cmd', 'vy_meas', 'wz_cmd', 'wz_meas']
+FIELDS += ['cmd_clamped']
 
 
 class StateCapture(Node):

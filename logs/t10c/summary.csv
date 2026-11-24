@@ -1,2 +1,2 @@
-rows,z_min,z_max,vx_steady_error,wz_steady_error,vx_zero_residual,saturation_min,saturation_mean,accepted,csv,verdict
-1259,-8.0130242062612,-7.953419512727678,0.0071062369239323075,0.12516572269860882,0.02106846766663306,1.0,1.0,accepted yaw_mode=rate,/home/yihan/auv_ws/logs/t10c/t10c.csv,FAIL
+rows,z_min,z_max,vx_steady_error,wz_steady_error,vx_settle_time_s,vx_zero_residual,saturation_min,saturation_mean,tau_z_cmd_mean,tau_z_applied_mean,yaw_rate_mean,nRabsR_effective,accepted,csv,verdict
+1593,-8.004971633827234,-7.883414373834802,0.005867066587369574,0.39213928622693495,0.8130000000000006,0.02136297942264883,0.9785864689833491,0.9999631795106441,0.7430674694104641,0.7408212001778031,-0.09213928622693497,87.2617091289104,accepted yaw_mode=rate,/home/yihan/auv_ws/logs/t10c/t10c.csv,FAIL
