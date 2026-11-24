@@ -35,6 +35,7 @@ install(PROGRAMS scripts/measure_depth_sensor.py DESTINATION lib/${PROJECT_NAME}
 install(PROGRAMS scripts/measure_horizontal_lidar.py DESTINATION lib/${PROJECT_NAME} RENAME measure_horizontal_lidar)
 install(PROGRAMS scripts/measure_t9v2.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t9v2)
 install(PROGRAMS scripts/measure_t10_responses.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t10_responses)
+install(PROGRAMS scripts/measure_t10c.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t10c)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 ament_package()

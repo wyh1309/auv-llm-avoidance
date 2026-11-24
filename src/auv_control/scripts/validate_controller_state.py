@@ -15,6 +15,7 @@ FIELDS = [
     'desired_yaw', 'yaw_est', 'yaw_error', 'r_raw', 'r_filtered', 'tau_z_cmd',
     'tau_z_applied', 'force_z_cmd', 'force_z_applied', 'saturation_scale',
     'mode', 'z_est', 'cloud_admit', 'actual_dt']
+FIELDS += ['vx_cmd', 'vx_meas', 'vy_cmd', 'vy_meas', 'wz_cmd', 'wz_meas']
 
 
 class StateCapture(Node):

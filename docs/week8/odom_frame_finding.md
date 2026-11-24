@@ -41,3 +41,21 @@
 ## 判定结果
 
 按三项有效性门槛，`d_body_x` 明显大于 `d_world_x`，且两组 x 轴分量的比值大于 1；对应三行判据的第二行：`/odom` 的 `twist.angular` 是世界系，T4 必须加入反旋转。
+
+## `twist.linear` 坐标系判定（T10c 第 0 步）
+
+本步骤与上面的 `twist.angular` 判定分开进行。实验保持深度环开启，先将艇稳定在非零航向
+`yaw≈0.8206 rad`，再施加机体 x 方向速度指令 `0.2 m/s`，从 `z=-8 m` 采集 10 s。
+原始数据见 `logs/t10c/twist_linear_frame.csv`，启动日志见 `logs/t10c/step0_launch.log`。
+
+| 指标 | 实测 |
+|---|---:|
+| 样本数 | 502 |
+| 平均 `yaw` | `0.820597 rad` |
+| 平均世界位移导数 `dpose_x/dt, dpose_y/dt` | `0.507748, 0.543129 m/s` |
+| 平均 `/odom.twist.linear.x/y` | `0.743104, -0.000744 m/s` |
+| 机体系假设 RMSE | `0.000988 m/s` |
+| 世界系假设 RMSE | `0.606715 m/s` |
+| `z` 范围 | `[-8.002002, -7.999786] m` |
+
+结论：`/odom.twist.linear` 是机体系量。T10c 已在 `on_odom` 中用姿态逆旋转将其作为机体系速度反馈；这不能套用到本节前面对 `twist.angular` 的世界系结论。

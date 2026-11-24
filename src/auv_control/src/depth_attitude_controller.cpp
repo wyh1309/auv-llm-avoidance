@@ -73,7 +73,9 @@ public:
   DepthAttitudeController()
   : Node("depth_attitude_controller"),
     depth_pid_(make_pid("depth")), roll_pid_(make_pid("roll")),
-    pitch_pid_(make_pid("pitch")), yaw_pid_(make_pid("yaw"))
+    pitch_pid_(make_pid("pitch")), yaw_pid_(make_pid("yaw")),
+    surge_vel_pid_(make_pid("surge_vel")), sway_vel_pid_(make_pid("sway_vel")),
+    yaw_rate_pid_(make_pid("yaw_rate"))
   {
     control_period_ = 1.0 / declare_parameter("control_rate", 50.0);
     d_filter_tau_ = declare_parameter("d_filter_tau", 0.03);
@@ -90,6 +92,13 @@ public:
     desired_yaw_ = declare_parameter("desired_yaw", 0.0);
     surge_gain_ = declare_parameter("surge_gain", 50.0);
     sway_gain_ = declare_parameter("sway_gain", 50.0);
+    vel_mode_ = declare_parameter("vel_mode", std::string("force"));
+    yaw_mode_ = declare_parameter("yaw_mode", std::string("angle"));
+    v_max_ = declare_parameter("v_max", 0.6);
+    wz_max_ = declare_parameter("wz_max", 0.5);
+    k_q_surge_ = declare_parameter("k_q_surge", 15.3);
+    k_q_sway_ = declare_parameter("k_q_sway", 61.0);
+    k_q_yaw_ = declare_parameter("k_q_yaw", 5.0);
     parameter_callback_handle_ = add_on_set_parameters_callback(
       std::bind(&DepthAttitudeController::on_parameters, this, std::placeholders::_1));
 
@@ -131,6 +140,30 @@ private:
         desired_pitch_ = parameter.as_double();
       } else if (parameter.get_name() == "desired_yaw") {
         desired_yaw_ = parameter.as_double();
+      } else if (parameter.get_name() == "vel_mode") {
+        const auto next = parameter.as_string();
+        if (next != vel_mode_) {
+          surge_vel_pid_.reset();
+          sway_vel_pid_.reset();
+          vel_mode_ = next;
+        }
+      } else if (parameter.get_name() == "yaw_mode") {
+        const auto next = parameter.as_string();
+        if (next != yaw_mode_) {
+          yaw_pid_.reset();
+          yaw_rate_pid_.reset();
+          yaw_mode_ = next;
+        }
+      } else if (parameter.get_name() == "v_max") {
+        v_max_ = parameter.as_double();
+      } else if (parameter.get_name() == "wz_max") {
+        wz_max_ = parameter.as_double();
+      } else if (parameter.get_name() == "k_q_surge") {
+        k_q_surge_ = parameter.as_double();
+      } else if (parameter.get_name() == "k_q_sway") {
+        k_q_sway_ = parameter.as_double();
+      } else if (parameter.get_name() == "k_q_yaw") {
+        k_q_yaw_ = parameter.as_double();
       }
     }
     return result;
@@ -158,6 +191,8 @@ private:
     z_rate_ = twist.linear.z;
     const Quaternion inverse_orientation{
       -orientation.x, -orientation.y, -orientation.z, orientation.w};
+    raw_body_linear_velocity_ = rotate_vector(inverse_orientation,
+      {twist.linear.x, twist.linear.y, twist.linear.z});
     raw_body_angular_rate_ = rotate_vector(inverse_orientation,
       {twist.angular.x, twist.angular.y, twist.angular.z});
     const rclcpp::Time odom_time(msg->header.stamp);
@@ -173,6 +208,7 @@ private:
   {
     surge_command_ = msg->linear.x;
     sway_command_ = msg->linear.y;
+    yaw_rate_command_ = msg->angular.z;
   }
 
   void on_applied(const geometry_msgs::msg::Wrench::SharedPtr msg)
@@ -206,6 +242,9 @@ private:
       roll_pid_.reset();
       pitch_pid_.reset();
       yaw_pid_.reset();
+      surge_vel_pid_.reset();
+      sway_vel_pid_.reset();
+      yaw_rate_pid_.reset();
       wrench_pub_->publish(wrench);
       return;
     }
@@ -225,15 +264,33 @@ private:
       }
     }
     RCLCPP_DEBUG(get_logger(), "actual_dt=%.6f s (raw odom dt=%.6f s)", dt, odom_dt_);
-    wrench.force.x = surge_gain_ * surge_command_;
-    wrench.force.y = sway_gain_ * sway_command_;
+    const double vx_cmd = std::clamp(surge_command_, -v_max_, v_max_);
+    const double vy_cmd = std::clamp(sway_command_, -v_max_, v_max_);
+    const double wz_cmd = std::clamp(yaw_rate_command_, -wz_max_, wz_max_);
+    const bool command_clamped = vx_cmd != surge_command_ ||
+      vy_cmd != sway_command_ || wz_cmd != yaw_rate_command_;
+    mode_ = command_clamped ? 1 : 0;
+    if (vel_mode_ == "velocity") {
+      wrench.force.x = k_q_surge_ * vx_cmd * std::abs(vx_cmd) +
+        surge_vel_pid_.update(vx_cmd - raw_body_linear_velocity_[0], 0.0, dt);
+      wrench.force.y = k_q_sway_ * vy_cmd * std::abs(vy_cmd) +
+        sway_vel_pid_.update(vy_cmd - raw_body_linear_velocity_[1], 0.0, dt);
+    } else {
+      wrench.force.x = surge_gain_ * surge_command_;
+      wrench.force.y = sway_gain_ * sway_command_;
+    }
     wrench.force.z = -net_buoyancy_ + depth_pid_.update(desired_z_ - z_, z_rate_, dt);
     wrench.torque.x = roll_pid_.update(
       wrap_pi(desired_roll_ - rpy_[0]), filtered_body_angular_rate_[0], dt);
     wrench.torque.y = pitch_pid_.update(
       wrap_pi(desired_pitch_ - rpy_[1]), filtered_body_angular_rate_[1], dt);
-    wrench.torque.z = yaw_pid_.update(
-      wrap_pi(desired_yaw_ - rpy_[2]), filtered_body_angular_rate_[2], dt);
+    if (yaw_mode_ == "rate") {
+      wrench.torque.z = k_q_yaw_ * wz_cmd * std::abs(wz_cmd) +
+        yaw_rate_pid_.update(wz_cmd - filtered_body_angular_rate_[2], 0.0, dt);
+    } else {
+      wrench.torque.z = yaw_pid_.update(
+        wrap_pi(desired_yaw_ - rpy_[2]), filtered_body_angular_rate_[2], dt);
+    }
     wrench_pub_->publish(wrench);
 
     std_msgs::msg::Float64MultiArray state;
@@ -242,7 +299,9 @@ private:
       raw_body_angular_rate_[2], filtered_body_angular_rate_[2], wrench.torque.z,
       applied_wrench_.torque.z, wrench.force.z, applied_wrench_.force.z,
       saturation_scale_, static_cast<double>(mode_), z_,
-      static_cast<double>(cloud_admit_), dt};
+      static_cast<double>(cloud_admit_), dt,
+      vx_cmd, raw_body_linear_velocity_[0], vy_cmd, raw_body_linear_velocity_[1],
+      wz_cmd, filtered_body_angular_rate_[2]};
     state_pub_->publish(state);
   }
 
@@ -261,14 +320,23 @@ private:
   double desired_yaw_{0.0};
   double surge_gain_{50.0};
   double sway_gain_{50.0};
+  std::string vel_mode_{"force"};
+  std::string yaw_mode_{"angle"};
+  double v_max_{0.6};
+  double wz_max_{0.5};
+  double k_q_surge_{15.3};
+  double k_q_sway_{61.0};
+  double k_q_yaw_{5.0};
   double z_{0.0};
   double odom_z_{0.0};
   double sensor_z_{0.0};
   double z_rate_{0.0};
   double surge_command_{0.0};
   double sway_command_{0.0};
+  double yaw_rate_command_{0.0};
   std::array<double, 3> rpy_{};
   std::array<double, 3> raw_body_angular_rate_{};
+  std::array<double, 3> raw_body_linear_velocity_{};
   std::array<double, 3> filtered_body_angular_rate_{};
   bool filter_initialized_{false};
   bool have_depth_sensor_{false};
@@ -285,6 +353,9 @@ private:
   auv_control::Pid roll_pid_;
   auv_control::Pid pitch_pid_;
   auv_control::Pid yaw_pid_;
+  auv_control::Pid surge_vel_pid_;
+  auv_control::Pid sway_vel_pid_;
+  auv_control::Pid yaw_rate_pid_;
   rclcpp::Publisher<geometry_msgs::msg::Wrench>::SharedPtr wrench_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr state_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;

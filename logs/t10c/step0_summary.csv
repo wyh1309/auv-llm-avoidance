@@ -1,0 +1,2 @@
+sample_count,analysis_count,mean_yaw_rad,mean_dpose_x_mps,mean_dpose_y_mps,mean_twist_x_mps,mean_twist_y_mps,body_hypothesis_rmse_mps,world_hypothesis_rmse_mps,z_min_m,z_max_m,frame_verdict,command_vx_mps,duration_sim_s,csv
+502,500,0.8205974528077983,0.5077481479537411,0.5431289181060593,0.7431038745354605,-0.0007444703790700327,0.0009883851247870271,0.6067155809642293,-8.002001771016106,-7.999785777690819,body,0.2,10.0,/home/yihan/auv_ws/logs/t10c/twist_linear_frame.csv
