@@ -18,6 +18,7 @@ FIELDS = [
 FIELDS += ['vx_cmd', 'vx_meas', 'vy_cmd', 'vy_meas', 'wz_cmd', 'wz_meas']
 FIELDS += ['cmd_clamped']
 FIELDS += ['roll', 'pitch', 'tau_x_cmd', 'tau_y_cmd', 'tau_x_applied', 'tau_y_applied']
+FIELDS += ['p_body_filtered', 'q_body_filtered']
 
 
 class StateCapture(Node):

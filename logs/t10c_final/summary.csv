@@ -1,0 +1,2 @@
+rows,z_min,z_max,vx_steady_error,wz_steady_error,vx_settle_time_s,vx_zero_residual,saturation_min,saturation_mean,tau_z_cmd_mean,tau_z_applied_mean,yaw_rate_mean,nRabsR_effective,accepted,csv,verdict
+2501,-8.003982719288851,-7.9144096107755715,0.01274983738187807,0.40606173819403213,2.3689999999999998,0.05449606968205893,1.0,1.0,0.8211624422996813,0.8220775349252207,-0.10606173819403214,73.07945497847403,accepted yaw_mode=rate,/home/yihan/auv_ws/logs/t10c_final/t10c.csv,FAIL

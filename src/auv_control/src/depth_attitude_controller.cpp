@@ -301,7 +301,8 @@ private:
       vx_cmd, raw_body_linear_velocity_[0], vy_cmd, raw_body_linear_velocity_[1],
       wz_cmd, filtered_body_angular_rate_[2], static_cast<double>(command_clamped),
       rpy_[0], rpy_[1], wrench.torque.x, wrench.torque.y,
-      applied_wrench_.torque.x, applied_wrench_.torque.y};
+      applied_wrench_.torque.x, applied_wrench_.torque.y,
+      filtered_body_angular_rate_[0], filtered_body_angular_rate_[1]};
     state_pub_->publish(state);
   }
 

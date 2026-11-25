@@ -27,7 +27,8 @@ STATE_FIELDS = ['desired_yaw','yaw_est','yaw_error','r_raw','r_filtered','tau_z_
                 'tau_z_applied','force_z_cmd','force_z_applied','saturation_scale',
                 'mode','z_est','cloud_admit','actual_dt','vx_cmd','vx_meas',
                 'vy_cmd','vy_meas','wz_cmd','wz_meas','cmd_clamped',
-                'roll','pitch','tau_x_cmd','tau_y_cmd','tau_x_applied','tau_y_applied']
+                'roll','pitch','tau_x_cmd','tau_y_cmd','tau_x_applied','tau_y_applied',
+                'p_body_filtered','q_body_filtered']
 
 class T10cRecorder(Node):
     def __init__(self, yaw_settle_duration, a_duration, zero_duration, b_duration):
@@ -57,7 +58,7 @@ class T10cRecorder(Node):
                             t.angular.x, t.angular.y, t.angular.z)
 
     def on_state(self, msg):
-        if len(msg.data) == 27: self.latest_state = list(msg.data)
+        if len(msg.data) == 29: self.latest_state = list(msg.data)
 
     def request_param(self, name, value):
         if not self.param_client.wait_for_service(timeout_sec=0.2):
@@ -105,14 +106,18 @@ class T10cRecorder(Node):
 
 
 class WzSweepRecorder(Node):
-    def __init__(self, wz_cmd, settle_duration=5.0, run_duration=20.0):
+    def __init__(self, wz_cmd, vel_mode='velocity', ramp_yaw=False,
+                 settle_duration=5.0, run_duration=40.0):
         super().__init__('t10c_wz_sweep_recorder')
         self.wz_cmd = float(wz_cmd)
+        self.vel_mode = vel_mode
+        self.ramp_yaw = ramp_yaw
         self.settle_duration = settle_duration
         self.run_duration = run_duration
         self.sim = None
         self.start = None
         self.turn_start = None
+        self.last_yaw_update = -1.0
         self.phase = 'settling'
         self.rows = []
         self.param_future = None
@@ -139,7 +144,7 @@ class WzSweepRecorder(Node):
                             twist.linear.z, twist.angular.x, twist.angular.y, twist.angular.z)
 
     def on_state(self, msg):
-        if len(msg.data) == 27:
+        if len(msg.data) == 29:
             self.latest_state = list(msg.data)
 
     def command(self, wz=0.0):
@@ -154,6 +159,13 @@ class WzSweepRecorder(Node):
         request = SetParameters.Request(parameters=[ParameterMsg(name='yaw_mode', value=value)])
         self.param_future = self.param_client.call_async(request)
 
+    def update_angle_target(self, target):
+        if self.param_future is not None or not self.param_client.service_is_ready():
+            return
+        value = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(target))
+        request = SetParameters.Request(parameters=[ParameterMsg(name='desired_yaw', value=value)])
+        self.param_future = self.param_client.call_async(request)
+
     def tick(self):
         if self.sim is None or self.start is None or self.latest_odom is None or self.latest_state is None:
             return
@@ -161,8 +173,12 @@ class WzSweepRecorder(Node):
         if self.phase == 'settling':
             self.command(0.0)
             if elapsed >= self.settle_duration:
-                self.request_rate_mode()
-                self.phase = 'switching'
+                if self.ramp_yaw:
+                    self.turn_start = self.sim
+                    self.phase = 'yaw_rate'
+                else:
+                    self.request_rate_mode()
+                    self.phase = 'switching'
         elif self.phase == 'switching':
             self.command(0.0)
             if self.param_future is not None and self.param_future.done():
@@ -173,7 +189,21 @@ class WzSweepRecorder(Node):
                 self.turn_start = self.sim
                 self.phase = 'yaw_rate'
         elif self.phase == 'yaw_rate':
-            self.command(self.wz_cmd)
+            if self.ramp_yaw:
+                turn_elapsed = self.sim - self.turn_start
+                target = math.atan2(math.sin(self.wz_cmd * turn_elapsed),
+                                    math.cos(self.wz_cmd * turn_elapsed))
+                if self.param_future is not None and self.param_future.done():
+                    response = self.param_future.result()
+                    if response.results and response.results[0].successful:
+                        self.mode_ack.append(f'accepted desired_yaw={target:.6f}')
+                    self.param_future = None
+                if turn_elapsed - self.last_yaw_update >= 0.1:
+                    self.update_angle_target(target)
+                    self.last_yaw_update = turn_elapsed
+                self.command(0.0)
+            else:
+                self.command(self.wz_cmd)
             if self.sim - self.turn_start >= self.run_duration:
                 self.phase = 'done'
         if self.phase == 'done':
@@ -222,8 +252,8 @@ def rms(values):
 def sweep_metrics(rows, wz_cmd):
     active = [row for row in rows if row[1] == 'yaw_rate' and math.isfinite(float(row[0]))]
     times = [float(row[0]) for row in active]
-    p_values = [float(row[10]) for row in active]
-    q_values = [float(row[11]) for row in active]
+    p_values = [float(row[40]) for row in active]
+    q_values = [float(row[41]) for row in active]
     rms_points = []
     for index, time_s in enumerate(times):
         start = index
@@ -233,16 +263,27 @@ def sweep_metrics(rows, wz_cmd):
             rms_points.append((time_s, rms(p_values[start:index + 1])))
     onset = next((time_s for time_s, value in rms_points if value > 0.10), float('nan'))
 
-    growth = float('nan')
-    if math.isfinite(onset):
-        fit = [(t, math.log(value)) for t, value in rms_points
-               if onset <= t <= onset + 2.0 and value > 0.0]
+    def growth_rate(values):
+        points = []
+        for index, time_s in enumerate(times):
+            start = index
+            while start > 0 and times[start - 1] >= time_s - 0.5:
+                start -= 1
+            if time_s - times[start] >= 0.45:
+                value = rms(values[start:index + 1])
+                if value > 0.0:
+                    points.append((time_s, math.log(value)))
+        fit = points
         if len(fit) >= 2:
             avg_t = statistics.mean(t for t, _ in fit)
             avg_y = statistics.mean(y for _, y in fit)
             denom = sum((t - avg_t) ** 2 for t, _ in fit)
             if denom:
-                growth = sum((t - avg_t) * (y - avg_y) for t, y in fit) / denom
+                return sum((t - avg_t) * (y - avg_y) for t, y in fit) / denom
+        return float('nan')
+
+    growth = growth_rate(p_values)
+    growth_q = growth_rate(q_values)
 
     freq = float('nan')
     if math.isfinite(onset):
@@ -258,7 +299,7 @@ def sweep_metrics(rows, wz_cmd):
     best_torque_lag = float('nan')
     if len(post) > 10:
         torque = [float(row[36]) for row in post]
-        roll_rate = [float(row[10]) for row in post]
+        roll_rate = [float(row[40]) for row in post]
         dt = statistics.median(float(post[i + 1][0]) - float(post[i][0])
                                for i in range(len(post) - 1))
         max_lag = min(round(0.5 / dt), len(post) // 4)
@@ -280,7 +321,7 @@ def sweep_metrics(rows, wz_cmd):
             best_torque_corr, best_torque_lag = max(correlations, key=lambda item: abs(item[0]))
     clean_times = {round(t, 6) for t, value in rms_points if value < 0.05}
     clean = [row for row in active if round(float(row[0]), 6) in clean_times]
-    wz_mean = statistics.mean(float(row[12]) for row in clean) if clean else float('nan')
+    wz_mean = statistics.mean(float(row[32]) for row in clean) if clean else float('nan')
     drag_denominator = statistics.mean(float(row[32]) * abs(float(row[32])) for row in clean) if clean else 0.0
     drag = statistics.mean(float(row[19]) for row in clean) / drag_denominator if abs(drag_denominator) > 1e-9 else float('nan')
 
@@ -289,9 +330,11 @@ def sweep_metrics(rows, wz_cmd):
         'rows': len(rows),
         'divergence_onset_s': onset,
         'peak_abs_p': max((abs(value) for value in p_values), default=float('nan')),
-        'peak_abs_q': max((abs(float(row[11])) for row in active), default=float('nan')),
+        'peak_abs_q': max((abs(value) for value in q_values), default=float('nan')),
         'p_osc_freq_hz': freq,
         'growth_rate_per_s': growth,
+        'growth_rate_q_per_s': growth_q,
+        'wz_final_error': abs(float(wz_cmd) - statistics.mean(float(row[32]) for row in active[-100:])) if active else float('nan'),
         'wz_clean_err': abs(float(wz_cmd) - wz_mean) if clean else float('nan'),
         'nRabsR_clean': drag,
         'tau_x_rms_pre': rms([float(row[36]) for row in pre]),
@@ -368,15 +411,95 @@ def run_wz_sweep(args):
             raise RuntimeError(f'{path}: {line_count} lines != rows+1 ({summary["rows"] + 1})')
 
 
+def run_isolation(args):
+    output = args.out
+    output.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['ROS_LOG_DIR'] = '/tmp/ros-log'
+    Path(env['ROS_LOG_DIR']).mkdir(exist_ok=True)
+    base_config = yaml.safe_load((ROOT / 'src/auv_control/config/controller.yaml').read_text())
+    summaries = []
+    cases = [
+        ('E1', 0.3, 'velocity', 'angle', True),
+        ('E2', 0.3, 'force', 'rate', False),
+        ('E3', 0.3, 'velocity', 'rate', False),
+    ]
+    if args.case:
+        cases = [case for case in cases if case[0] == args.case]
+    if not cases:
+        raise ValueError(f'no isolation case selected: {args.case}')
+    if args.wz_values:
+        values = [float(value) for value in args.wz_values.split(',')]
+        cases = [(f'{label}_wz{value:.1f}', value, vel_mode, yaw_mode, ramp)
+                 for label, _, vel_mode, yaw_mode, ramp in cases
+                 for value in values]
+    for label, wz_cmd, vel_mode, yaw_mode, ramp_yaw in cases:
+        config = yaml.safe_load(yaml.safe_dump(base_config))
+        params = config['depth_attitude_controller']['ros__parameters']
+        params['desired_z'] = -8.0
+        params['desired_yaw'] = 0.0
+        params['vel_mode'] = vel_mode
+        params['yaw_mode'] = yaw_mode
+        config_path = output / f'{label.lower()}_controller.yaml'
+        config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+        launch_log = (output / f'{label.lower()}_launch.log').open('w')
+        launch = subprocess.Popen(
+            ['ros2', 'launch', 'auv_description', 'gazebo_auv_fortress.launch.py',
+             'world_name:=auv_underwater', 'spawn_z:=-8.0', 'enable_controller:=true',
+             'headless:=true', f'controller_config:={config_path}'],
+            cwd=ROOT, stdout=launch_log, stderr=subprocess.STDOUT,
+            start_new_session=True, env=env)
+        rclpy.init()
+        node = WzSweepRecorder(wz_cmd, vel_mode=vel_mode, ramp_yaw=ramp_yaw,
+                               settle_duration=5.0, run_duration=40.0)
+        try:
+            import time
+            deadline = time.monotonic() + 600
+            while rclpy.ok() and node.phase != 'done':
+                rclpy.spin_once(node, timeout_sec=0.05)
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f'{label} phase={node.phase}')
+        finally:
+            node.command(0.0)
+            node.destroy_node()
+            if rclpy.ok():
+                rclpy.shutdown()
+            stop_group(launch)
+            launch_log.close()
+        csv_path = output / f'{label.lower()}.csv'
+        atomic_csv(csv_path, CSV_HEADER, node.rows)
+        summary = sweep_metrics(node.rows, wz_cmd)
+        summary.update({'experiment': label, 'vel_mode': vel_mode,
+                        'yaw_mode': yaw_mode, 'rows': len(node.rows),
+                        'accepted': ';'.join(node.mode_ack), 'csv': str(csv_path)})
+        summaries.append(summary)
+        print(' '.join(f'{key}={value}' for key, value in summary.items()), flush=True)
+    fields = list(summaries[0])
+    atomic_csv(output / 'summary.csv', fields,
+               [[row[field] for field in fields] for row in summaries])
+    for summary in summaries:
+        path = Path(summary['csv'])
+        with path.open(newline='') as stream:
+            line_count = sum(1 for _ in stream)
+        if line_count != int(summary['rows']) + 1:
+            raise RuntimeError(f'{path}: {line_count} lines != rows+1 ({summary["rows"] + 1})')
+
+
 def main():
     parser = argparse.ArgumentParser(); parser.add_argument('--duration', type=float, default=10.0)
     parser.add_argument('--out', type=Path); parser.add_argument('--axis', default='all')
     parser.add_argument('--wz-sweep', action='store_true')
+    parser.add_argument('--isolation', action='store_true')
+    parser.add_argument('--case', choices=['E1', 'E2', 'E3'])
+    parser.add_argument('--wz-values')
     args = parser.parse_args()
-    args.out = args.out or ROOT/'logs'/('t10c_diag' if args.wz_sweep else 't10c')
+    args.out = args.out or ROOT/'logs'/('t10c_fix' if args.isolation else ('t10c_diag' if args.wz_sweep else 't10c'))
     args.out.mkdir(parents=True, exist_ok=True)
     if args.wz_sweep:
         run_wz_sweep(args)
+        return
+    if args.isolation:
+        run_isolation(args)
         return
     config = yaml.safe_load((ROOT/'src/auv_control/config/controller.yaml').read_text())
     params = config['depth_attitude_controller']['ros__parameters']
