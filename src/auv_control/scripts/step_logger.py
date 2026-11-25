@@ -138,7 +138,7 @@ class StepLogger(Node):
             self.get_logger().error(f"parameter step failed: {exc}")
 
     def on_state(self, msg: Float64MultiArray) -> None:
-        if self.state_writer is None or len(msg.data) != 14 or self.sim_start is None:
+        if self.state_writer is None or len(msg.data) != 27 or self.sim_start is None:
             return
         t = self.last_sim_time - self.sim_start
         row = [t, msg.data[0], msg.data[1], msg.data[3], msg.data[4], msg.data[5],
