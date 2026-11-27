@@ -1,0 +1,2 @@
+[INFO] [1795755051.825357187] [step_logger]: Logging /odom header.stamp for 32.000 s to /home/yihan/auv_ws/logs/t10d_gate1/roll/roll_step.csv
+[INFO] [1795755067.509378053] [step_logger]: accepted desired_roll=0.100000

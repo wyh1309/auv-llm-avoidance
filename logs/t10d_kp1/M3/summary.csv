@@ -1,0 +1,2 @@
+maneuver,rows,duration_s,peak_abs_p,peak_abs_q,peak_abs_r,p_log_rms_growth_per_s,growth_fit_window_s,z_min,z_max,saturation_min,r_by_wz_cmd,hysteresis_0.3,hysteresis_0.0,hysteresis_max,saturation_pass,verdict,accepted,csv
+M3,4488,74.227,1.6342240060570714,1.310603710925022,0.47681271302814154,0.08684070934345568,40.0,-8.014737719107199,-7.955341987862791,1.0,0.3:0.109875;0.0:0.004057;-0.3:-0.326862;0.0:-0.000482;0.3:0.140992,0.031116803055768222,0.0045389225852468795,0.031116803055768222,True,FAIL,,logs/t10d_kp1/M3/m3.csv

@@ -212,6 +212,303 @@ class WzSweepRecorder(Node):
         self.rows.append([t_turn, self.phase, *self.latest_odom, *self.latest_state])
 
 
+class ManeuverRecorder(Node):
+    SPIRAL_LEVELS = (0.3, 0.0, -0.3, 0.0, 0.3)
+
+    def __init__(self, maneuver):
+        super().__init__('t10d_maneuver_recorder')
+        self.maneuver = maneuver
+        self.sim = None
+        self.start = None
+        self.phase = 'running'
+        self.rows = []
+        self.latest_odom = None
+        self.latest_state = None
+        self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.param_client = self.create_client(SetParameters, '/depth_attitude_controller/set_parameters')
+        self.param_future = None
+        self.mode_ack = []
+        self.prev_yaw = None
+        self.yaw_unwrapped = 0.0
+        self.turn_start_yaw = None
+        self.turn_start_time = None
+        self.switch_count = 0
+        self.switch_yaw = None
+        self.switch_direction = 1
+        self.extremum_yaw = None
+        self.final_switch_time = None
+        self.last_param_value = None
+        self.last_param_time = -1.0
+        self.create_subscription(Clock, '/clock', self.on_clock, 20)
+        self.create_subscription(Odometry, '/odom', self.on_odom, 50)
+        self.create_subscription(Float64MultiArray, '/controller_state', self.on_state, 50)
+        self.create_timer(0.02, self.tick)
+
+    def on_clock(self, msg):
+        self.sim = msg.clock.sec + msg.clock.nanosec * 1e-9
+
+    def on_odom(self, msg):
+        p, q, twist = msg.pose.pose.position, msg.pose.pose.orientation, msg.twist.twist
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        if self.prev_yaw is not None:
+            self.yaw_unwrapped += math.atan2(math.sin(yaw - self.prev_yaw), math.cos(yaw - self.prev_yaw))
+        self.prev_yaw = yaw
+        self.latest_odom = (msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9,
+                            p.x, p.y, p.z, yaw, twist.linear.x, twist.linear.y,
+                            twist.linear.z, twist.angular.x, twist.angular.y, twist.angular.z)
+
+    def on_state(self, msg):
+        if len(msg.data) == 29:
+            self.latest_state = list(msg.data)
+
+    def command(self, vx=0.0, wz=0.0):
+        msg = Twist()
+        msg.linear.x = float(vx)
+        msg.angular.z = float(wz)
+        self.cmd_pub.publish(msg)
+
+    def set_parameter(self, name, value):
+        if self.param_future is not None or not self.param_client.service_is_ready():
+            return
+        if name == 'desired_z':
+            pv = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(value))
+        else:
+            pv = ParameterValue(type=ParameterType.PARAMETER_DOUBLE, double_value=float(value))
+        req = SetParameters.Request(parameters=[ParameterMsg(name=name, value=pv)])
+        self.param_future = self.param_client.call_async(req)
+        self.last_param_value = (name, float(value))
+
+    def service_result(self):
+        if self.param_future is None or not self.param_future.done():
+            return
+        result = self.param_future.result().results[0]
+        if not result.successful:
+            raise RuntimeError(f'parameter update rejected: {result.reason}')
+        self.mode_ack.append(f'accepted {self.last_param_value[0]}={self.last_param_value[1]:.6f}')
+        self.param_future = None
+
+    def tick(self):
+        if self.sim is None or self.latest_odom is None or self.latest_state is None:
+            return
+        if self.start is None:
+            self.start = self.sim
+        t = self.sim - self.start
+        self.service_result()
+        p_rate, q_rate, r_rate = (float(self.latest_state[i]) for i in (27, 28, 19))
+        vx, z = float(self.latest_odom[5]), float(self.latest_odom[3])
+        wz_cmd = 0.0
+        vx_cmd = 0.3
+
+        if self.maneuver in ('M1', 'M4'):
+            if self.turn_start_time is None:
+                self.turn_start_time = t
+                self.turn_start_yaw = self.yaw_unwrapped
+            turned = abs(self.yaw_unwrapped - self.turn_start_yaw)
+            if self.phase == 'running' and t >= 40.0 and turned >= math.radians(400):
+                if self.maneuver == 'M1':
+                    self.phase = 'done'
+                else:
+                    self.phase = 'pull_out'
+                    self.turn_start_time = t
+            if self.phase == 'running' and t >= 60.0:
+                self.phase = 'done'
+            if self.phase == 'running':
+                wz_cmd = 0.3
+            elif self.phase == 'pull_out':
+                wz_cmd = 0.0
+                if t - self.turn_start_time >= 10.0:
+                    self.phase = 'done'
+        elif self.maneuver == 'M2':
+            if self.switch_yaw is None:
+                self.switch_yaw = self.yaw_unwrapped
+                self.switch_direction = 1
+            target = self.switch_yaw + self.switch_direction * math.radians(20)
+            if self.switch_count < 5 and self.switch_direction * (self.yaw_unwrapped - target) >= 0.0:
+                self.switch_count += 1
+                self.switch_yaw = target
+                self.switch_direction *= -1
+                if self.switch_count >= 5:
+                    self.final_switch_time = t
+                    self.phase = 'final_leg'
+            if t >= 60.0:
+                self.phase = 'done'
+            if self.phase != 'done':
+                wz_cmd = 0.3 * self.switch_direction
+            if self.phase == 'final_leg' and self.final_switch_time is not None and t - self.final_switch_time >= 2.0:
+                self.phase = 'done'
+        elif self.maneuver == 'M3':
+            index = min(int(t // 15.0), len(self.SPIRAL_LEVELS) - 1)
+            wz_cmd = self.SPIRAL_LEVELS[index]
+            if t >= 75.0:
+                self.phase = 'done'
+        elif self.maneuver == 'M5':
+            wz_cmd = 0.2
+            desired_z = -8.0 - 0.05 * min(t, 30.0)
+            if t - self.last_param_time >= 0.2 and self.param_future is None:
+                self.set_parameter('desired_z', desired_z)
+                self.last_param_time = t
+            if t >= 30.0:
+                self.phase = 'done'
+        if self.maneuver == 'M4' and self.phase == 'pull_out' and t - self.turn_start_time >= 10.0:
+            self.phase = 'done'
+
+        self.command(vx_cmd, wz_cmd)
+        if self.phase == 'done':
+            self.command(0.0, 0.0)
+        row_phase = self.phase
+        self.rows.append([t, row_phase, *self.latest_odom, *self.latest_state])
+
+
+def linear_slope(points):
+    if len(points) < 2:
+        return float('nan')
+    mx = statistics.mean(x for x, _ in points)
+    my = statistics.mean(y for _, y in points)
+    denom = sum((x - mx) ** 2 for x, _ in points)
+    return sum((x - mx) * (y - my) for x, y in points) / denom if denom else float('nan')
+
+
+def maneuver_metrics(maneuver, rows):
+    valid = [row for row in rows if len(row) >= 42]
+    times = [float(row[0]) for row in valid]
+    p = [float(row[40]) for row in valid]
+    q = [float(row[41]) for row in valid]
+    r = [float(row[32]) for row in valid]
+    z = [float(row[5]) for row in valid]
+    sat = [float(row[22]) for row in valid]
+    rms_points = []
+    for i, ti in enumerate(times):
+        j = i
+        while j > 0 and times[j - 1] >= ti - 0.5:
+            j -= 1
+        if ti - times[j] >= 0.45:
+            rms_points.append((ti, rms(p[j:i + 1])))
+    growth = linear_slope([(t, math.log(v)) for t, v in rms_points if v > 0.0 and t <= 40.0])
+    duration = times[-1] - times[0] if times else float('nan')
+    result = {'maneuver': maneuver, 'rows': len(valid), 'duration_s': duration,
+              'peak_abs_p': max(map(abs, p), default=float('nan')),
+              'peak_abs_q': max(map(abs, q), default=float('nan')),
+              'peak_abs_r': max(map(abs, r), default=float('nan')),
+              'p_log_rms_growth_per_s': growth, 'growth_fit_window_s': min(40.0, duration),
+              'z_min': min(z, default=float('nan')),
+              'z_max': max(z, default=float('nan')), 'saturation_min': min(sat, default=float('nan'))}
+    if maneuver in ('M1', 'M4'):
+        turning = [row for row in valid if row[1] == 'running']
+        turn_rates = [float(row[32]) for row in turning]
+        result['r_steady_mean'] = statistics.mean(turn_rates[-150:]) if len(turn_rates) >= 150 else float('nan')
+        if maneuver == 'M1':
+            steady_rows = turning[-150:]
+            radii = [math.hypot(float(row[7]), float(row[8])) / abs(float(row[32]))
+                     for row in steady_rows if abs(float(row[32])) > 1e-6]
+            result['turn_radius_mean_m'] = statistics.mean(radii) if radii else float('nan')
+            yaw_change = sum(math.atan2(math.sin(float(b[6]) - float(a[6])),
+                                        math.cos(float(b[6]) - float(a[6])))
+                             for a, b in zip(valid, valid[1:]))
+            result['turn_degrees'] = abs(yaw_change) * 180 / math.pi
+        else:
+            pull = [row for row in valid if row[1] == 'pull_out']
+            pr = [float(row[32]) for row in pull]
+            pt = [float(row[0]) for row in pull]
+            t_decay = next((t - pt[0] for t, value in zip(pt, pr) if abs(value) < 0.02), float('nan')) if pt else float('nan')
+            result.update({'pullout_time_to_0.02_s': t_decay,
+                           'pullout_monotonic': all(abs(b) <= abs(a) + 1e-3 for a, b in zip(pr, pr[1:])),
+                           'r_decay_tau_s': -1.0 / linear_slope([(t, math.log(abs(v))) for t, v in zip(pt, pr)
+                                                                  if v != 0 and abs(v) >= 0.02])
+                           if len([v for v in pr if v != 0 and abs(v) >= 0.02]) > 2 else float('nan')})
+    elif maneuver == 'M2':
+        # Switches are marked by sign changes in the commanded wz column.
+        commands = [float(row[31]) for row in valid]
+        switches = [i for i in range(1, len(commands)) if commands[i] * commands[i - 1] < 0]
+        overshoots = []
+        yaw_unwrapped = [float(valid[0][6])]
+        for previous, current in zip(valid, valid[1:]):
+            dyaw = math.atan2(math.sin(float(current[6]) - float(previous[6])),
+                              math.cos(float(current[6]) - float(previous[6])))
+            yaw_unwrapped.append(yaw_unwrapped[-1] + dyaw)
+        for idx in switches:
+            stop = next((j for j in range(idx + 1, len(commands)) if j in switches), len(commands))
+            old_direction = 1.0 if commands[idx - 1] > 0.0 else -1.0
+            switch_heading = yaw_unwrapped[idx]
+            extremum = next((j for j in range(idx + 1, stop)
+                             if old_direction * float(valid[j - 1][32]) >= 0.0 and
+                             old_direction * float(valid[j][32]) < 0.0), None)
+            if extremum is not None:
+                overshoots.append(abs(yaw_unwrapped[extremum] - switch_heading))
+        result.update({'switch_count': len(switches), 'overshoot_1_deg': math.degrees(overshoots[0]) if overshoots else float('nan'),
+                       'overshoot_2_deg': math.degrees(overshoots[1]) if len(overshoots) > 1 else float('nan')})
+    elif maneuver == 'M3':
+        levels = []
+        for idx, command in enumerate(ManeuverRecorder.SPIRAL_LEVELS):
+            lo, hi = idx * 15.0, (idx + 1) * 15.0
+            samples = [float(row[32]) for row in valid if lo <= float(row[0]) < hi and float(row[0]) >= hi - 3.0]
+            levels.append((command, statistics.mean(samples) if samples else float('nan')))
+        r03_gap = abs(levels[0][1] - levels[4][1])
+        r0_gap = abs(levels[1][1] - levels[3][1])
+        result.update({'r_by_wz_cmd': ';'.join(f'{cmd:.1f}:{rate:.6f}' for cmd, rate in levels),
+                       'hysteresis_0.3': r03_gap, 'hysteresis_0.0': r0_gap,
+                       'hysteresis_max': max(r03_gap, r0_gap)})
+    elif maneuver == 'M5':
+        tail = [row for row in valid if float(row[0]) >= 28.0]
+        depth_error = statistics.mean(abs(float(row[5]) - (-8.0 - 0.05 * float(row[0]))) for row in tail) if tail else float('nan')
+        result['depth_error_last_2s'] = depth_error
+    result['saturation_pass'] = result['saturation_min'] >= 0.9
+    if maneuver == 'M1':
+        result['verdict'] = 'PASS' if result['turn_degrees'] >= 400 and abs(result['r_steady_mean'] - 0.3) < 0.05 and result['peak_abs_p'] < 0.35 and growth <= 0 and result['saturation_pass'] else 'FAIL'
+    elif maneuver == 'M2':
+        result['verdict'] = 'PASS' if result['switch_count'] == 5 and result['overshoot_1_deg'] < 25 and result['overshoot_2_deg'] <= result['overshoot_1_deg'] and result['saturation_pass'] else 'FAIL'
+    elif maneuver == 'M3':
+        result['verdict'] = 'PASS' if result['hysteresis_max'] < 0.03 and result['saturation_pass'] else 'FAIL'
+    elif maneuver == 'M4':
+        result['verdict'] = 'PASS' if result['pullout_time_to_0.02_s'] <= 10 and result['pullout_monotonic'] and result['saturation_pass'] else 'FAIL'
+    else:
+        result['verdict'] = 'PASS' if result['depth_error_last_2s'] < 0.10 and result['peak_abs_p'] < 0.35 and result['peak_abs_q'] < 0.35 and result['saturation_pass'] else 'FAIL'
+    return result
+
+
+def run_maneuver(args):
+    output = args.out
+    output.mkdir(parents=True, exist_ok=True)
+    config = yaml.safe_load((ROOT / 'src/auv_control/config/controller.yaml').read_text())
+    params = config['depth_attitude_controller']['ros__parameters']
+    params.update({'desired_z': -8.0, 'desired_yaw': 0.0, 'yaw_mode': 'rate', 'vel_mode': 'velocity'})
+    config_path = output / 'controller_t10d.yaml'
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False))
+    env = os.environ.copy()
+    env['ROS_LOG_DIR'] = '/tmp/ros-log'
+    Path(env['ROS_LOG_DIR']).mkdir(parents=True, exist_ok=True)
+    launch_log = (output / 'launch.log').open('w')
+    launch = subprocess.Popen(['ros2', 'launch', 'auv_description', 'gazebo_auv_fortress.launch.py',
+        'world_name:=auv_underwater', 'spawn_z:=-8.0', 'enable_controller:=true', 'headless:=true',
+        f'controller_config:={config_path}'], cwd=ROOT, stdout=launch_log, stderr=subprocess.STDOUT,
+        start_new_session=True, env=env)
+    rclpy.init()
+    node = ManeuverRecorder(args.maneuver)
+    try:
+        import time
+        deadline = time.monotonic() + 900
+        while rclpy.ok() and node.phase != 'done':
+            rclpy.spin_once(node, timeout_sec=0.05)
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'{args.maneuver} phase={node.phase}')
+    finally:
+        node.command(0.0, 0.0)
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+        stop_group(launch)
+        launch_log.close()
+    path = output / f'{args.maneuver.lower()}.csv'
+    atomic_csv(path, CSV_HEADER, node.rows)
+    summary = maneuver_metrics(args.maneuver, node.rows)
+    summary['accepted'] = ';'.join(node.mode_ack)
+    summary['csv'] = str(path)
+    atomic_csv(output / 'summary.csv', list(summary), [[summary[key] for key in summary]])
+    with path.open(newline='') as stream:
+        if sum(1 for _ in stream) != summary['rows'] + 1:
+            raise RuntimeError(f'{path}: CSV line count does not match summary rows')
+    print(' '.join(f'{key}={value}' for key, value in summary.items()), flush=True)
+
+
 def stop_group(process):
     if process and process.poll() is None:
         os.killpg(process.pid, signal.SIGINT)
@@ -492,6 +789,7 @@ def main():
     parser.add_argument('--isolation', action='store_true')
     parser.add_argument('--case', choices=['E1', 'E2', 'E3'])
     parser.add_argument('--wz-values')
+    parser.add_argument('--maneuver', choices=['M1', 'M2', 'M3', 'M4', 'M5'])
     args = parser.parse_args()
     args.out = args.out or ROOT/'logs'/('t10c_fix' if args.isolation else ('t10c_diag' if args.wz_sweep else 't10c'))
     args.out.mkdir(parents=True, exist_ok=True)
@@ -500,6 +798,9 @@ def main():
         return
     if args.isolation:
         run_isolation(args)
+        return
+    if args.maneuver:
+        run_maneuver(args)
         return
     config = yaml.safe_load((ROOT/'src/auv_control/config/controller.yaml').read_text())
     params = config['depth_attitude_controller']['ros__parameters']

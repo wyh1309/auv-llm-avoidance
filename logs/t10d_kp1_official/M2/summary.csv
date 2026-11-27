@@ -1,0 +1,2 @@
+maneuver,rows,duration_s,peak_abs_p,peak_abs_q,peak_abs_r,p_log_rms_growth_per_s,growth_fit_window_s,z_min,z_max,saturation_min,switch_count,overshoot_1_deg,overshoot_2_deg,saturation_pass,verdict,csv
+M2,546,9.122,0.029595528126705833,0.027112156976288895,0.3058111645800741,-0.2944249158856458,9.122,-8.000553231007007,-7.973375195935065,1.0,5,0.9143368096321992,0.792736795746583,True,PASS,logs/t10d_kp1_official/M2/m2.csv

@@ -1,0 +1,2 @@
+maneuver,rows,duration_s,peak_abs_p,peak_abs_q,peak_abs_r,p_log_rms_growth_per_s,growth_fit_window_s,z_min,z_max,saturation_min,r_steady_mean,pullout_time_to_0.02_s,pullout_monotonic,r_decay_tau_s,saturation_pass,verdict,accepted,csv
+M4,2632,47.321999999999996,1.2486177390813356,1.101372363071964,0.376462176877999,0.03117480948568486,40.0,-8.018064809842885,-7.957054364323805,1.0,0.3215853068774008,5.398000000000003,True,2.9161542121024353,True,PASS,,logs/t10d_kp0_formula/M4/m4.csv

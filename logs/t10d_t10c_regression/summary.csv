@@ -1,0 +1,2 @@
+rows,z_min,z_max,vx_steady_error,wz_steady_error,vx_settle_time_s,vx_zero_residual,saturation_min,saturation_mean,tau_z_cmd_mean,tau_z_applied_mean,yaw_rate_mean,nRabsR_effective,accepted,csv,verdict
+2008,-8.002573060142169,-7.9560276332031945,0.005902237196182547,0.1859087270497008,0.8160000000000007,0.021110010948962848,1.0,1.0,0.5927912677922332,0.5892868830615243,0.1140912729502992,45.2711912815286,accepted yaw_mode=rate,logs/t10d_t10c_regression/t10c.csv,FAIL

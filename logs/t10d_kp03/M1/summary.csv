@@ -1,0 +1,2 @@
+maneuver,rows,duration_s,peak_abs_p,peak_abs_q,peak_abs_r,p_log_rms_growth_per_s,growth_fit_window_s,z_min,z_max,saturation_min,r_steady_mean,turn_degrees,saturation_pass,verdict,accepted,csv
+M1,2316,39.050999999999995,1.3979220462396211,1.1541680914809214,0.3894023655283201,0.014692278092025668,39.050999999999995,-8.004480611427546,-7.971637756157854,1.0,0.3335287895904148,649.1736755289686,True,FAIL,,logs/t10d_kp03/M1/m1.csv

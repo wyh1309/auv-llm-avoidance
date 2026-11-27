@@ -1,0 +1,2 @@
+maneuver,rows,duration_s,peak_abs_p,peak_abs_q,peak_abs_r,p_log_rms_growth_per_s,growth_fit_window_s,z_min,z_max,saturation_min,depth_error_last_2s,saturation_pass,verdict,csv
+M5,1586,30.0,1.3377594682699454,1.0584625015153166,0.34371505653527323,0.07533502064640532,30.0,-9.42911373610552,-7.992632593920621,1.0,0.07195428330580847,True,FAIL,logs/t10d_kp0_official/M5/m5.csv

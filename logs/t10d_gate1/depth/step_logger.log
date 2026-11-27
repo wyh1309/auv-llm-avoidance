@@ -1,0 +1,3 @@
+[INFO] [1795755003.381981870] [step_logger]: Logging /odom header.stamp for 32.000 s to /home/yihan/auv_ws/logs/t10d_gate1/depth/depth_step.csv
+[INFO] [1795755003.385562035] [step_logger]: accepted desired_z=-40.000000
+[INFO] [1795755019.408710330] [step_logger]: accepted desired_z=-39.800000
