@@ -7,7 +7,7 @@ depth_attitude_controller:
     depth_water_density: 1000.0
     depth_gravity: 9.81
     depth_atmospheric_pressure: 101325.0
-    # Temporary model values from docs/week5; replace after calibration.
+    # Net buoyancy remains unchanged; T0c replaces only hydrodynamics and force feedforward.
     net_buoyancy: 2.3544
     desired_z: -2.0
     desired_roll: 0.0
@@ -19,9 +19,12 @@ depth_attitude_controller:
     yaw_mode: angle
     v_max: 0.6
     wz_max: 0.5
-    k_q_surge: 15.3
-    k_q_sway: 61.0
-    k_q_yaw: 5.0
+    k_f: 12.898
+    k_q_surge: 132.74
+    k_q_sway: 204.29
+    k_q_yaw: 1.2899
+    # vel_mode=force remains an open-loop compatibility path; its force-to-speed
+    # relation is changed by the T0c hydrodynamic coefficients.
     odom_timeout: 0.5
     depth: {kp: 13.20, ki: 0.20, kd: 26.00, out_min: -50.0, out_max: 50.0}
     roll: {kp: 1.00, ki: 0.00, kd: 0.746, out_min: -7.0, out_max: 7.0}

@@ -1,0 +1,230 @@
+[INFO] [launch]: All log files can be found below /tmp/ros-log/2026-11-28-11-07-47-855266-yihan-virtual-machine-7184
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [ign gazebo-1]: process started with pid [7197]
+[INFO] [robot_state_publisher-2]: process started with pid [7199]
+[robot_state_publisher-2] [WARN] [1795835268.254495077] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1795835268.254673096] [robot_state_publisher]: got segment base_link
+[robot_state_publisher-2] [INFO] [1795835268.254771376] [robot_state_publisher]: got segment buoyancy_link
+[robot_state_publisher-2] [INFO] [1795835268.254780284] [robot_state_publisher]: got segment thruster_1
+[robot_state_publisher-2] [INFO] [1795835268.254786345] [robot_state_publisher]: got segment thruster_1_prop
+[robot_state_publisher-2] [INFO] [1795835268.254792486] [robot_state_publisher]: got segment thruster_2
+[robot_state_publisher-2] [INFO] [1795835268.254798167] [robot_state_publisher]: got segment thruster_2_prop
+[robot_state_publisher-2] [INFO] [1795835268.254804037] [robot_state_publisher]: got segment thruster_3
+[robot_state_publisher-2] [INFO] [1795835268.254809698] [robot_state_publisher]: got segment thruster_3_prop
+[robot_state_publisher-2] [INFO] [1795835268.254815455] [robot_state_publisher]: got segment thruster_4
+[robot_state_publisher-2] [INFO] [1795835268.254821020] [robot_state_publisher]: got segment thruster_4_prop
+[robot_state_publisher-2] [INFO] [1795835268.254826588] [robot_state_publisher]: got segment thruster_5
+[robot_state_publisher-2] [INFO] [1795835268.254832221] [robot_state_publisher]: got segment thruster_5_prop
+[robot_state_publisher-2] [INFO] [1795835268.254837833] [robot_state_publisher]: got segment thruster_6
+[robot_state_publisher-2] [INFO] [1795835268.254843394] [robot_state_publisher]: got segment thruster_6_prop
+[robot_state_publisher-2] [INFO] [1795835268.254849007] [robot_state_publisher]: got segment thruster_7
+[robot_state_publisher-2] [INFO] [1795835268.254854600] [robot_state_publisher]: got segment thruster_7_prop
+[robot_state_publisher-2] [INFO] [1795835268.254860326] [robot_state_publisher]: got segment thruster_8
+[robot_state_publisher-2] [INFO] [1795835268.254865963] [robot_state_publisher]: got segment thruster_8_prop
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mIgnition Gazebo Server v[0m[1;32m6.18.0[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mLoading SDF world file[[0m[1;32m/home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf[0m[1;32m].[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing entity system service on [[0m[1;32m/[0m[1;32mentity/system/add[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Physics.cc:804] [0m[1;36mLoaded [[0m[1;36mignition::physics::dartsim::Plugin[0m[1;36m] from library [[0m[1;36m/usr/lib/x86_64-linux-gnu/ign-physics-5/engine-plugins/libignition-physics-dartsim-plugin.so[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Physics[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mCreate service on [[0m[1;32m/world/auv_underwater/create[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mRemove service on [[0m[1;32m/world/auv_underwater/remove[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPose service on [[0m[1;32m/world/auv_underwater/set_pose[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPose service on [[0m[1;32m/world/auv_underwater/set_pose_vector[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mLight configuration service on [[0m[1;32m/world/auv_underwater/light_config[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPhysics service on [[0m[1;32m/world/auv_underwater/set_physics[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mSphericalCoordinates service on [[0m[1;32m/world/auv_underwater/set_spherical_coordinates[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mEnable collision service on [[0m[1;32m/world/auv_underwater/enable_collision[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mDisable collision service on [[0m[1;32m/world/auv_underwater/disable_collision[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mMaterial service on [[0m[1;32m/world/auv_underwater/visual_config[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mMaterial service on [[0m[1;32m/world/auv_underwater/wheel_slip[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::UserCommands[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::SceneBroadcaster[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Imu[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:506] [0m[1;36mConfiguring Sensors system[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:431] [0m[1;36mSensorsPrivate::Run[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Sensors[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:411] [0m[1;36mSensorsPrivate::RenderThread started[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:258] [0m[1;36mWaiting for init[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Buoyancy.cc:302] [0m[1;36mDefault density set to [0m[1;36m1000[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Buoyancy.cc:320] [0m[1;36mAdded layer at [0m[1;36m1.2[0m[1;36m, [0m[1;36m1[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Buoyancy[0m[1;36m] for entity [[0m[1;36m1[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mLoaded level [[0m[1;32m3[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing world controls on [[0m[1;32m/world/auv_underwater[0m[1;32m/control], [[0m[1;32m/world/auv_underwater[0m[1;32m/control/state] and [[0m[1;32m/world/auv_underwater[0m[1;32m/playback/control][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing GUI information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mgui/info[0m[1;32m][0m[1;32m[0m
+[INFO] [parameter_bridge-3]: process started with pid [7222]
+[INFO] [depth_sensor_sim-4]: process started with pid [7224]
+[parameter_bridge-3] [INFO] [1795835270.610420190] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (ignition.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.616465741] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_1/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_1_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.619955481] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_2/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_2_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.622093308] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_3/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_3_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.623898651] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_4/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_4_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.625518485] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_5/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_5_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.629016428] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_6/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_6_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.631425898] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_7/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_7_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.633728798] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/thruster_8/thrust (std_msgs/msg/Float64) -> /model/auv/joint/thruster_8_prop_joint/cmd_thrust (ignition.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.635619273] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/auv/odometry (ignition.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.639422698] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/imu/data (ignition.msgs.IMU) -> /imu/data (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1795835270.642763396] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/scan (ignition.msgs.LaserScan) -> /scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
+[INFO] [create-5]: process started with pid [7255]
+[create-5] [INFO] [1795835271.248254185] [ros_gz_sim]: Requesting list of world names.
+[create-5] [INFO] [1795835271.453770093] [ros_gz_sim]: Waiting messages on topic [/robot_description].
+[create-5] [INFO] [1795835271.469421957] [ros_gz_sim]: Requested creation of entity.
+[create-5] [INFO] [1795835271.469515641] [ros_gz_sim]: OK creation of entity.
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_1_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mWorld [[0m[1;32mauv_underwater[0m[1;32m] initialized with [[0m[1;32mdefault_physics[0m[1;32m] physics profile.[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing world SDF generation service on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mgenerate_world_sdf[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing world names on [[0m[1;32m/gazebo/worlds[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mResource path add service on [[0m[1;32m/gazebo/resource_paths/add[0m[1;32m].[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mResource path get service on [[0m[1;32m/gazebo/resource_paths/get[0m[1;32m].[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mResource path resolve service on [[0m[1;32m/gazebo/resource_paths/resolve[0m[1;32m].[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mResource paths published on [[0m[1;32m/gazebo/resource_paths[0m[1;32m].[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServer control service on [[0m[1;32m/server_control[0m[1;32m].[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mFound no publishers on /stats, adding root stats topic[0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mFound no publishers on /clock, adding root clock topic[0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:501] [0m[1;36mCreating PostUpdate worker threads: [0m[1;36m4[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing scene information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mscene/info[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [ImuSensor.cc:148] [0m[1;36mIMU data for [[0m[1;36mimu_box::base_link::imu_box_sensor[0m[1;36m] advertised on [[0m[1;36mimu_box/data[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing graph information on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mscene/graph[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing full state on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mstate[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mServing full state (async) on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mstate_async[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPublishing scene information on [[0m[1;32m/world/auv_underwater/scene/info[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPublishing entity deletions on [[0m[1;32m/world/auv_underwater/scene/deletion[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPublishing state changes on [[0m[1;32m/world/auv_underwater/state[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPublishing pose messages on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mpose/info[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mPublishing dynamic pose messages on [[0m[1;32m/world/auv_underwater[0m[1;32m/[0m[1;32mdynamic_pose/info[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mOdometryPublisher publishing odometry on [[0m[1;32m/model/auv/odometry[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mOdometryPublisher publishing odometry with covariance on [[0m[1;32m/model/auv/odometry_with_covariance[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mOdometryPublisher publishing Pose_V (TF) on [[0m[1;32m/model/auv/pose[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::OdometryPublisher[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Hydrodynamics[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_1_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_2_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_3_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_4_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_5_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_6_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_7_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;33m[Wrn] [Thruster.cc:275] [0m[1;33m/model/auv/joint/thruster_8_prop_joint/cmd_pos[0m[1;33m topic is deprecated[0m[1;33m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_2_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_3_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_4_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_5_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_6_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_7_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mThruster listening to commands in [[0m[1;32m/model/auv/joint/thruster_8_prop_joint/cmd_thrust[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [Thruster.cc:378] [0m[1;36mUsing velocity control for propeller joint.[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SystemManager.cc:73] [0m[1;36mLoaded system [[0m[1;36mignition::gazebo::systems::Thruster[0m[1;36m] for entity [[0m[1;36m14[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [UserCommands.cc:1303] [0m[1;36mCreated entity [[0m[1;36m14[0m[1;36m] named [[0m[1;36mauv[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:610] [0m[1;36mInitialization needed[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:270] [0m[1;36mInitializing render context[0m[1;36m[0m
+[ign gazebo-1] [1;32m[Msg] [0m[1;32mLoading plugin [[0m[1;32mignition-rendering-ogre2[0m[1;32m][0m[1;32m[0m
+[ign gazebo-1] [1;36m[Dbg] [ImuSensor.cc:148] [0m[1;36mIMU data for [[0m[1;36mauv::base_link::imu_sensor[0m[1;36m] advertised on [[0m[1;36mimu/data[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:528] [0m[1;36mExiting postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
+[INFO] [create-5]: process has finished cleanly [pid 7255]
+[ign gazebo-1] libEGL warning: Not allowed to force software rendering when API explicitly selects a hardware device.
+[INFO] [thruster_allocator-6]: process started with pid [7322]
+[INFO] [depth_attitude_controller-7]: process started with pid [7324]
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:501] [0m[1;36mCreating PostUpdate worker threads: [0m[1;36m13[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m0[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m1[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m2[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m3[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m4[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m5[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m6[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m7[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m8[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m9[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m10[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [SimulationRunner.cc:512] [0m[1;36mCreating postupdate worker thread ([0m[1;36m11[0m[1;36m)[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [RenderUtil.cc:2591] [0m[1;36mCreate scene [[0m[1;36mscene[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:610] [0m[1;36mInitialization needed[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Sensors.cc:284] [0m[1;36mRendering Thread initialized[0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [Lidar.cc:138] [0m[1;36mLaser scans for [[0m[1;36mauv::base_link::horizontal_lidar[0m[1;36m] advertised on [[0m[1;36m/scan[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1] [1;36m[Dbg] [GpuLidarSensor.cc:163] [0m[1;36mLidar points for [[0m[1;36mauv::base_link::horizontal_lidar[0m[1;36m] advertised on [[0m[1;36m/scan/points[0m[1;36m][0m[1;36m[0m
+[ign gazebo-1]
+[ign gazebo-1] ODE INTERNAL ERROR 1: assertion "aabbBound >= dMinIntExact && aabbBound < dMaxIntExact" failed in collide() [collision_space.cpp:460]
+[ign gazebo-1] Stack trace (most recent call last):
+[ign gazebo-1] #31   Object "ign gazebo -s -r -v 4 /home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf", at 0x5c22754aa1c4, in _start
+[ign gazebo-1] #30   Object "/lib/x86_64-linux-gnu/libc.so.6", at 0x704922c29e3f, in __libc_start_main
+[ign gazebo-1] #29   Object "/lib/x86_64-linux-gnu/libc.so.6", at 0x704922c29d8f, in
+[ign gazebo-1] #28   Object "ign gazebo -s -r -v 4 /home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf", at 0x5c22754aa17e, in
+[ign gazebo-1] #27   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x7049230a8e19, in ruby_run_node
+[ign gazebo-1] #26   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x7049230a5317, in
+[ign gazebo-1] #25   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x70492323ad2c, in rb_vm_exec
+[ign gazebo-1] #24   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x7049232356b6, in
+[ign gazebo-1] #23   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x7049232329e5, in
+[ign gazebo-1] #22   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x704923230654, in
+[ign gazebo-1] #21   Object "/usr/lib/x86_64-linux-gnu/ruby/3.0.0/fiddle.so", at 0x7049233a944b, in
+[ign gazebo-1] #20   Object "/lib/x86_64-linux-gnu/libruby-3.0.so.3.0", at 0x7049231fdaa8, in rb_nogvl
+[ign gazebo-1] #19   Object "/usr/lib/x86_64-linux-gnu/ruby/3.0.0/fiddle.so", at 0x7049233a8d6b, in
+[ign gazebo-1] #18   Object "/lib/x86_64-linux-gnu/libffi.so.8", at 0x704922e8e492, in
+[ign gazebo-1] #17   Object "/lib/x86_64-linux-gnu/libffi.so.8", at 0x704922e91e2d, in
+[ign gazebo-1] #16   Object "/usr/lib/x86_64-linux-gnu/libignition-gazebo6-ign.so.6.18.0", at 0x70491ed67df0, in runServer
+[ign gazebo-1] #15   Object "/lib/x86_64-linux-gnu/libignition-gazebo6.so.6", at 0x70491dc1cf13, in
+[ign gazebo-1] #14   Object "/lib/x86_64-linux-gnu/libignition-gazebo6.so.6", at 0x70491dc2e4fa, in ignition::gazebo::v6::SimulationRunner::Run(unsigned long)
+[ign gazebo-1] #13   Object "/lib/x86_64-linux-gnu/libignition-gazebo6.so.6", at 0x70491dc2da44, in ignition::gazebo::v6::SimulationRunner::Step(ignition::gazebo::v6::UpdateInfo const&)
+[ign gazebo-1] #12   Object "/lib/x86_64-linux-gnu/libignition-gazebo6.so.6", at 0x70491dc24a11, in ignition::gazebo::v6::SimulationRunner::UpdateSystems()
+[ign gazebo-1] #11   Object "/usr/lib/x86_64-linux-gnu/ign-gazebo-6/plugins/libignition-gazebo6-physics-system.so", at 0x70491452153f, in ignition::gazebo::v6::systems::Physics::Update(ignition::gazebo::v6::UpdateInfo const&, ignition::gazebo::v6::EntityComponentManager&)
+[ign gazebo-1] #10   Object "/usr/lib/x86_64-linux-gnu/ign-gazebo-6/plugins/libignition-gazebo6-physics-system.so", at 0x70491450da10, in ignition::gazebo::v6::systems::PhysicsPrivate::Step(std::chrono::duration<long, std::ratio<1l, 1000000000l> > const&)
+[ign gazebo-1] #9    Object "/usr/lib/x86_64-linux-gnu/ign-physics-5/engine-plugins/libignition-physics-dartsim-plugin.so", at 0x7049079a7628, in ignition::physics::dartsim::SimulationFeatures::WorldForwardStep(ignition::physics::Identity const&, ignition::physics::SpecifyData<ignition::physics::RequireData<ignition::physics::WorldPoses>, ignition::physics::ExpectData<ignition::physics::ChangedWorldPoses, ignition::physics::Contacts, ignition::physics::JointPositions> >&, ignition::physics::CompositeData&, ignition::physics::ExpectData<ignition::physics::ApplyExternalForceTorques, ignition::physics::ApplyGeneralizedForces, ignition::physics::VelocityControlCommands, ignition::physics::ServoControlCommands> const&)
+[ign gazebo-1] #8    Object "/lib/x86_64-linux-gnu/libdart.so.6.12", at 0x704907566e73, in dart::simulation::World::step(bool)
+[ign gazebo-1] #7    Object "/lib/x86_64-linux-gnu/libdart.so.6.12", at 0x70490754c705, in dart::constraint::ConstraintSolver::solve()
+[ign gazebo-1] #6    Object "/lib/x86_64-linux-gnu/libdart.so.6.12", at 0x70490754afe1, in dart::constraint::ConstraintSolver::updateConstraints()
+[ign gazebo-1] #5    Object "/lib/x86_64-linux-gnu/libdart-collision-ode.so.6.12", at 0x704907ee41cb, in dart::collision::OdeCollisionDetector::collide(dart::collision::CollisionGroup*, dart::collision::CollisionOption const&, dart::collision::CollisionResult*)
+[ign gazebo-1] #4    Object "/lib/x86_64-linux-gnu/libode.so.8", at 0x70490691e266, in dxHashSpace::collide(void*, void (*)(void*, dxGeom*, dxGeom*))
+[ign gazebo-1] #3    Object "/lib/x86_64-linux-gnu/libode.so.8", at 0x7049069267b7, in dDebug
+[ign gazebo-1] #2    Object "/lib/x86_64-linux-gnu/libc.so.6", at 0x704922c287f2, in abort
+[ign gazebo-1] #1    Object "/lib/x86_64-linux-gnu/libc.so.6", at 0x704922c42405, in raise
+[ign gazebo-1] #0    Object "/lib/x86_64-linux-gnu/libc.so.6", at 0x704922c9691c, in pthread_kill
+[ign gazebo-1] Aborted (Signal sent by tkill() 7201 1000)
+[depth_attitude_controller-7] [INFO] [1795835272.597990513] [depth_attitude_controller]: PID framework ready; publishing /cmd_wrench
+[thruster_allocator-6] [INFO] [1795835272.600148079] [thruster_allocator]: Thruster allocator ready; listening on /cmd_wrench
+[ign gazebo-1] Aborted (core dumped)
+[ERROR] [ign gazebo-1]: process has died [pid 7197, exit code 134, cmd 'ruby /usr/bin/ign gazebo -s -r -v 4 /home/yihan/auv_ws/install/auv_description/share/auv_description/worlds/auv_underwater.sdf --force-version 6'].
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [depth_attitude_controller-7]: sending signal 'SIGINT' to process[depth_attitude_controller-7]
+[INFO] [thruster_allocator-6]: sending signal 'SIGINT' to process[thruster_allocator-6]
+[INFO] [depth_sensor_sim-4]: sending signal 'SIGINT' to process[depth_sensor_sim-4]
+[INFO] [parameter_bridge-3]: sending signal 'SIGINT' to process[parameter_bridge-3]
+[INFO] [robot_state_publisher-2]: sending signal 'SIGINT' to process[robot_state_publisher-2]
+[robot_state_publisher-2] [INFO] [1795835507.692092272] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[thruster_allocator-6] [INFO] [1795835507.692103799] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[depth_attitude_controller-7] [INFO] [1795835507.692089361] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-3] [INFO] [1795835507.692932065] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[depth_attitude_controller-7] [INFO] [1795835507.701641335] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[thruster_allocator-6] [INFO] [1795835507.704416949] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[depth_sensor_sim-4] Traceback (most recent call last):
+[depth_sensor_sim-4]   File "/home/yihan/auv_ws/install/auv_control/lib/auv_control/depth_sensor_sim", line 65, in <module>
+[parameter_bridge-3] [INFO] [1795835507.705451132] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[depth_sensor_sim-4]     main()
+[depth_sensor_sim-4]   File "/home/yihan/auv_ws/install/auv_control/lib/auv_control/depth_sensor_sim", line 59, in main
+[depth_sensor_sim-4]     node.destroy_node()
+[depth_sensor_sim-4]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/node.py", line 1696, in destroy_node
+[depth_sensor_sim-4]     self.__node.destroy_when_not_in_use()
+[depth_sensor_sim-4] KeyboardInterrupt
+[robot_state_publisher-2] [INFO] [1795835507.706722008] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[ERROR] [depth_sensor_sim-4]: process has died [pid 7224, exit code -2, cmd '/home/yihan/auv_ws/install/auv_control/lib/auv_control/depth_sensor_sim --ros-args --params-file /home/yihan/auv_ws/install/auv_control/share/auv_control/config/depth_sensor.yaml --params-file /tmp/launch_params_rtiz8ez2'].
+[INFO] [depth_attitude_controller-7]: process has finished cleanly [pid 7324]
+[INFO] [parameter_bridge-3]: process has finished cleanly [pid 7222]
+[INFO] [thruster_allocator-6]: process has finished cleanly [pid 7322]
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 7199]

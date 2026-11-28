@@ -197,18 +197,16 @@
     没有阻尼时 2% 净正浮力会让 ROV 在水面附近无衰减地上下振荡，
     永远无法满足“位置稳定”验收。
 
-    二次阻尼按本体投影面积估算（0.5 * rho * Cd * A），是工程估算值，
-    不是 CFD 或拖曳水池实测值：
-      纵向 A=0.13*0.2615=0.034 m^2,  Cd~0.9  -> 15.3
-      横向 A=0.4245*0.2615=0.111 m^2, Cd~1.1  -> 61.0
-      垂向 A=0.4245*0.13=0.0552 m^2,  Cd~1.1  -> 30.4
+    水动力系数按 docs/week9/水动力参数重标定.md 的文献相似缩放表更新，
+    不再使用旧的 body_width/body_height 投影面积推导。该旧推导已被证伪，
+    实际水动力包络约 0.52 x 0.38 x 0.26 m，参数来源和缩放阶次见该文档。
 
-    附加质量必须取小值（这里约为排水质量 12.24 kg 的 10%）。
+    附加质量必须受已知数值稳定性上界约束。
     原因是实测结论：gz-sim6 的 Hydrodynamics 以显式方式施加附加质量，
     当附加质量接近本体质量（11.99 kg）时状态发散为 NaN，
     进而触发 ODE 碰撞检测的 AABB 合法性检查，整个 server abort。
-    已验证 yDotV/zDotW = -12.0 必然崩溃，-1.2 稳定。
-    附加质量只影响过渡过程，不影响稳态速度，因此取小值不影响验收。
+    已验证 -12.0 和更大幅值会触发 ODE AABB abort；本轮步骤 0 记录在
+    docs/week9/水动力参数重标定.md，最终采用值按稳定上界截断。
   -->
   <gazebo>
     <plugin filename="ignition-gazebo-odometry-publisher-system"
@@ -221,24 +219,24 @@
     <plugin filename="ignition-gazebo-hydrodynamics-system"
             name="ignition::gazebo::systems::Hydrodynamics">
       <link_name>base_link</link_name>
-      <xDotU>-1.2</xDotU>
-      <yDotV>-1.2</yDotV>
-      <zDotW>-1.2</zDotW>
-      <kDotP>-0.01</kDotP>
-      <mDotQ>-0.05</mDotQ>
-      <nDotR>-0.05</nDotR>
-      <xU>0</xU>
-      <xUabsU>-15.3</xUabsU>
+      <xDotU>-5.809</xDotU>
+      <yDotV>-6.504</yDotV>
+      <zDotW>-9.0</zDotW>
+      <kDotP>-0.1625</kDotP>
+      <mDotQ>-0.1161</mDotQ>
+      <nDotR>-0.1909</nDotR>
+      <xU>-12.898</xU>
+      <xUabsU>-132.74</xUabsU>
       <yV>0</yV>
-      <yVabsV>-61.0</yVabsV>
-      <zW>0</zW>
-      <zWabsW>-30.4</zWabsW>
+      <yVabsV>-204.29</yVabsV>
+      <zW>-31.067</zW>
+      <zWabsW>-178.87</zWabsW>
       <kP>0</kP>
-      <kPabsP>-0.5</kPabsP>
-      <mQ>0</mQ>
-      <mQabsQ>-5.0</mQabsQ>
+      <kPabsP>-1.0233</kPabsP>
+      <mQ>-0.709</mQ>
+      <mQabsQ>-0.4042</mQabsQ>
       <nR>0</nR>
-      <nRabsR>-5.0</nRabsR>
+      <nRabsR>-1.2899</nRabsR>
     </plugin>
   </gazebo>
 

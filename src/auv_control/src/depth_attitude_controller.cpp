@@ -99,6 +99,7 @@ public:
     k_q_surge_ = declare_parameter("k_q_surge", 15.3);
     k_q_sway_ = declare_parameter("k_q_sway", 61.0);
     k_q_yaw_ = declare_parameter("k_q_yaw", 5.0);
+    k_f_ = declare_parameter("k_f", 0.0);
     parameter_callback_handle_ = add_on_set_parameters_callback(
       std::bind(&DepthAttitudeController::on_parameters, this, std::placeholders::_1));
 
@@ -164,6 +165,8 @@ private:
         k_q_sway_ = parameter.as_double();
       } else if (parameter.get_name() == "k_q_yaw") {
         k_q_yaw_ = parameter.as_double();
+      } else if (parameter.get_name() == "k_f") {
+        k_f_ = parameter.as_double();
       }
     }
     return result;
@@ -269,7 +272,7 @@ private:
     const bool command_clamped = vx_cmd != surge_command_ ||
       vy_cmd != sway_command_ || wz_cmd != yaw_rate_command_;
     if (vel_mode_ == "velocity") {
-      wrench.force.x = k_q_surge_ * vx_cmd * std::abs(vx_cmd) +
+      wrench.force.x = k_f_ * vx_cmd + k_q_surge_ * vx_cmd * std::abs(vx_cmd) +
         surge_vel_pid_.update(vx_cmd - raw_body_linear_velocity_[0], 0.0, dt);
       wrench.force.y = k_q_sway_ * vy_cmd * std::abs(vy_cmd) +
         sway_vel_pid_.update(vy_cmd - raw_body_linear_velocity_[1], 0.0, dt);
@@ -328,6 +331,7 @@ private:
   double k_q_surge_{15.3};
   double k_q_sway_{61.0};
   double k_q_yaw_{5.0};
+  double k_f_{0.0};
   double z_{0.0};
   double odom_z_{0.0};
   double sensor_z_{0.0};
