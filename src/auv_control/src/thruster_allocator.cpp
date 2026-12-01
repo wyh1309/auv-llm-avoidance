@@ -1,5 +1,6 @@
 #include <array>
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -30,6 +31,13 @@ public:
     subscription_ = create_subscription<geometry_msgs::msg::Wrench>(
       "/cmd_wrench", 10,
       std::bind(&ThrusterAllocator::on_cmd_wrench, this, std::placeholders::_1));
+    command_timeout_ = declare_parameter("command_timeout", 0.5);
+    // Node clock, not wall clock: everything else in this stack runs on
+    // simulation time, so a wall-clock watchdog would change behaviour
+    // whenever RTF departs from 1.0.
+    watchdog_timer_ = rclcpp::create_timer(
+      this, get_clock(), rclcpp::Duration::from_seconds(0.1),
+      std::bind(&ThrusterAllocator::on_watchdog, this));
     saturation_publisher_ = create_publisher<std_msgs::msg::Float64>("/thrust_saturation", 10);
     horizontal_saturation_publisher_ = create_publisher<std_msgs::msg::Float64>(
       "/thrust_saturation_horizontal", 10);
@@ -67,6 +75,8 @@ private:
 
   void on_cmd_wrench(const geometry_msgs::msg::Wrench::SharedPtr msg)
   {
+    last_command_time_ = now();
+    have_command_ = true;
     Eigen::Matrix<double, 6, 1> command;
     command << msg->force.x, msg->force.y, msg->force.z,
       msg->torque.x, msg->torque.y, msg->torque.z;
@@ -108,6 +118,28 @@ private:
     }
   }
 
+  void on_watchdog()
+  {
+    // Keep zeroing for as long as the command is missing. A single zero is not
+    // enough: with thruster_velocity_control=true the plugin latches the last
+    // commanded propeller velocity, so a dropped message would leave the
+    // thrusters spinning.
+    if (!have_command_ || (now() - last_command_time_).seconds() <= command_timeout_) {
+      return;
+    }
+
+    for (auto & publisher : publishers_) {
+      std_msgs::msg::Float64 message;
+      message.data = 0.0;
+      publisher->publish(message);
+    }
+    geometry_msgs::msg::Wrench zero;
+    applied_publisher_->publish(zero);
+    publish_scale(horizontal_saturation_publisher_, 1.0);
+    publish_scale(vertical_saturation_publisher_, 1.0);
+    publish_scale(saturation_publisher_, 1.0);
+  }
+
   template<std::size_t N>
   double group_scale(
     const Eigen::Matrix<double, 8, 1> & thrusts,
@@ -142,6 +174,10 @@ private:
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr horizontal_saturation_publisher_;
   rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr vertical_saturation_publisher_;
   rclcpp::Subscription<geometry_msgs::msg::Wrench>::SharedPtr subscription_;
+  rclcpp::TimerBase::SharedPtr watchdog_timer_;
+  rclcpp::Time last_command_time_{0, 0, RCL_ROS_TIME};
+  double command_timeout_{0.5};
+  bool have_command_{false};
 };
 
 int main(int argc, char ** argv)

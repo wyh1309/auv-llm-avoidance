@@ -228,7 +228,10 @@ private:
     const double depth_below_surface =
       (msg->fluid_pressure - atmospheric_pressure_) / (water_density_ * gravity_);
     sensor_z_ = surface_z_ - depth_below_surface;
-    last_depth_time_ = rclcpp::Time(msg->header.stamp);
+    // Staleness is judged on local receive time, not msg->header.stamp: the
+    // stamp is simulation time while now() follows this node's clock, and
+    // comparing the two mixes timebases.
+    last_depth_receive_time_ = now();
     have_depth_sensor_ = true;
   }
 
@@ -236,7 +239,8 @@ private:
   {
     geometry_msgs::msg::Wrench wrench;
     const bool depth_unavailable = depth_source_ == "sensor" &&
-      (!have_depth_sensor_ || (now() - last_depth_time_).seconds() > odom_timeout_);
+      (!have_depth_sensor_ ||
+      (now() - last_depth_receive_time_).seconds() > odom_timeout_);
     if (!have_odom_ || (now() - last_odom_time_).seconds() > odom_timeout_ ||
       depth_unavailable)
     {
@@ -348,7 +352,7 @@ private:
   bool have_odom_{false};
   bool have_odom_stamp_{false};
   rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
-  rclcpp::Time last_depth_time_{0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_depth_receive_time_{0, 0, RCL_ROS_TIME};
   double odom_dt_{0.02};
   double saturation_scale_{1.0};
   int mode_{0};
