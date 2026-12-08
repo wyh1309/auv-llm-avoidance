@@ -80,6 +80,11 @@ def generate_launch_description():
     allocator = Node(
         package='auv_control',
         executable='thruster_allocator',
+        parameters=[{
+            'use_sim_time': True,
+            'actuator_delay_frames': ParameterValue(
+                LaunchConfiguration('actuator_delay_frames'), value_type=int),
+        }],
         output='screen',
     )
 
@@ -97,6 +102,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'enable_controller', default_value='false',
             description='Explicitly start the closed-loop controller node'),
+        DeclareLaunchArgument(
+            'actuator_delay_frames', default_value='1',
+            description='Wrench frames buffered by the allocator (0-2; default preserves the measured one-frame delay)'),
         DeclareLaunchArgument(
             'depth_sensor_noise_stddev', default_value='0.01',
             description='Depth sensor simulation white noise standard deviation in meters'),

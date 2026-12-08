@@ -4,6 +4,9 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include <geometry_msgs/msg/twist.hpp>
 #include <geometry_msgs/msg/wrench.hpp>
@@ -90,6 +93,53 @@ public:
     desired_roll_ = declare_parameter("desired_roll", 0.0);
     desired_pitch_ = declare_parameter("desired_pitch", 0.0);
     desired_yaw_ = declare_parameter("desired_yaw", 0.0);
+    roll_excitation_enabled_ = declare_parameter("roll_excitation_enabled", false);
+    roll_excitation_mode_ = declare_parameter("roll_excitation_mode", std::string("none"));
+    roll_excitation_amplitude_ = declare_parameter("roll_excitation_amplitude", 0.0);
+    roll_excitation_duration_ = declare_parameter("roll_excitation_duration", 60.0);
+    roll_excitation_fade_ = declare_parameter("roll_excitation_fade", 2.0);
+    roll_excitation_period_ = declare_parameter("roll_excitation_period", 20.0);
+    roll_excitation_start_delay_ = declare_parameter("roll_excitation_start_delay", 0.0);
+    roll_torque_pulse_enabled_ = declare_parameter("roll_torque_pulse_enabled", false);
+    roll_torque_pulse_nm_ = declare_parameter("roll_torque_pulse_nm", 0.0);
+    roll_torque_pulse_duration_ = declare_parameter("roll_torque_pulse_duration", 0.05);
+    roll_torque_pulse_start_delay_ = declare_parameter("roll_torque_pulse_start_delay", 6.0);
+    if (roll_torque_pulse_duration_ <= 0.0) {
+      throw std::invalid_argument("roll_torque_pulse_duration must be positive");
+    }
+    roll_torque_pulse_frames_ = static_cast<int>(
+      std::ceil(roll_torque_pulse_duration_ / control_period_));
+    roll_excitation_frequencies_ = declare_parameter(
+      "roll_excitation_frequencies", std::vector<double>{1.0});
+    roll_excitation_phases_ = declare_parameter(
+      "roll_excitation_phases", std::vector<double>{0.0});
+    if (roll_excitation_mode_ != "none" && roll_excitation_mode_ != "multisine" &&
+      roll_excitation_mode_ != "chirp")
+    {
+      throw std::invalid_argument("roll_excitation_mode must be none, multisine, or chirp");
+    }
+    if (roll_excitation_mode_ == "multisine") {
+      if (roll_excitation_frequencies_.empty() ||
+        roll_excitation_frequencies_.size() != roll_excitation_phases_.size())
+      {
+        throw std::invalid_argument("multisine frequencies and phases must have equal nonzero size");
+      }
+      double peak = 0.0;
+      const auto samples = static_cast<std::size_t>(std::max(1.0, roll_excitation_period_ / control_period_));
+      for (std::size_t i = 0; i < samples; ++i) {
+        const double t = static_cast<double>(i) * control_period_;
+        double value = 0.0;
+        for (std::size_t tone = 0; tone < roll_excitation_frequencies_.size(); ++tone) {
+          value += std::cos(2.0 * kPi * roll_excitation_frequencies_[tone] * t +
+            roll_excitation_phases_[tone]);
+        }
+        peak = std::max(peak, std::abs(value));
+      }
+      if (peak <= 0.0) {
+        throw std::invalid_argument("multisine has zero peak amplitude");
+      }
+      roll_excitation_normalization_ = 1.0 / peak;
+    }
     surge_gain_ = declare_parameter("surge_gain", 50.0);
     sway_gain_ = declare_parameter("sway_gain", 50.0);
     vel_mode_ = declare_parameter("vel_mode", std::string("force"));
@@ -105,6 +155,12 @@ public:
 
     wrench_pub_ = create_publisher<geometry_msgs::msg::Wrench>("/cmd_wrench", 10);
     state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/controller_state", 10);
+    pitch_pid_diag_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
+      "/pitch_pid_diagnostics", 10);
+    roll_freq_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
+      "/roll_frequency_id_state", 10);
+    roll_torque_pulse_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
+      "/roll_torque_pulse_state", 10);
     odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
       "/odom", 10, std::bind(&DepthAttitudeController::on_odom, this, std::placeholders::_1));
     cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
@@ -270,6 +326,10 @@ private:
       }
     }
     RCLCPP_DEBUG(get_logger(), "actual_dt=%.6f s (raw odom dt=%.6f s)", dt, odom_dt_);
+    const double excitation_time = roll_excitation_time();
+    const double desired_roll_effective = desired_roll_ +
+      (roll_excitation_enabled_ && excitation_time >= 0.0 ?
+      roll_excitation(excitation_time) : 0.0);
     const double vx_cmd = std::clamp(surge_command_, -v_max_, v_max_);
     const double vy_cmd = std::clamp(sway_command_, -v_max_, v_max_);
     const double wz_cmd = std::clamp(yaw_rate_command_, -wz_max_, wz_max_);
@@ -286,7 +346,21 @@ private:
     }
     wrench.force.z = -net_buoyancy_ + depth_pid_.update(desired_z_ - z_, z_rate_, dt);
     wrench.torque.x = roll_pid_.update(
-      wrap_pi(desired_roll_ - rpy_[0]), filtered_body_angular_rate_[0], dt);
+      wrap_pi(desired_roll_effective - rpy_[0]), filtered_body_angular_rate_[0], dt);
+    bool pulse_active = false;
+    if (roll_torque_pulse_enabled_ && !roll_torque_pulse_complete_ &&
+      excitation_time >= roll_torque_pulse_start_delay_)
+    {
+      roll_torque_pulse_started_ = true;
+      if (roll_torque_pulse_frames_elapsed_ < roll_torque_pulse_frames_) {
+        pulse_active = true;
+        ++roll_torque_pulse_frames_elapsed_;
+      } else {
+        roll_torque_pulse_complete_ = true;
+      }
+    }
+    const double pulse_torque = pulse_active ? roll_torque_pulse_nm_ : 0.0;
+    wrench.torque.x += pulse_torque;
     wrench.torque.y = pitch_pid_.update(
       wrap_pi(desired_pitch_ - rpy_[1]), filtered_body_angular_rate_[1], dt);
     if (yaw_mode_ == "rate") {
@@ -311,6 +385,67 @@ private:
       applied_wrench_.torque.x, applied_wrench_.torque.y,
       filtered_body_angular_rate_[0], filtered_body_angular_rate_[1]};
     state_pub_->publish(state);
+    std_msgs::msg::Float64MultiArray pitch_diagnostics;
+    pitch_diagnostics.data = {
+      now().seconds(), pitch_pid_.integral_output(),
+      pitch_pid_.last_update_saturated() ? 1.0 : 0.0,
+      pitch_pid_.last_update_integral_frozen() ? 1.0 : 0.0};
+    pitch_pid_diag_pub_->publish(pitch_diagnostics);
+    if (roll_torque_pulse_enabled_) {
+      std_msgs::msg::Float64MultiArray pulse_state;
+      pulse_state.data = {now().seconds(), pulse_active ? 1.0 : 0.0, pulse_torque};
+      roll_torque_pulse_pub_->publish(pulse_state);
+    }
+    if (roll_excitation_enabled_) {
+      std_msgs::msg::Float64MultiArray diagnostic;
+      diagnostic.data = {
+        now().seconds(), desired_roll_effective, rpy_[0], raw_body_angular_rate_[0],
+        wrench.torque.x, applied_wrench_.torque.x,
+        (roll_pid_.last_update_saturated() || saturation_scale_ < 0.999999) ? 1.0 : 0.0,
+        0.0, roll_pid_.last_update_integral_frozen() ? 1.0 : 0.0, dt,
+        excitation_time};
+      roll_freq_pub_->publish(diagnostic);
+    }
+  }
+
+  double roll_excitation_time()
+  {
+    const double current = now().seconds();
+    if (!roll_excitation_started_) {
+      roll_excitation_start_ = current;
+      roll_excitation_started_ = true;
+    }
+    return current - roll_excitation_start_ - roll_excitation_start_delay_;
+  }
+
+  double roll_excitation(double t) const
+  {
+    if (roll_excitation_mode_ == "multisine") {
+      double value = 0.0;
+      for (std::size_t i = 0; i < roll_excitation_frequencies_.size(); ++i) {
+        value += std::cos(2.0 * kPi * roll_excitation_frequencies_[i] * t +
+          roll_excitation_phases_[i]);
+      }
+      return roll_excitation_amplitude_ * roll_excitation_normalization_ * value;
+    }
+    if (roll_excitation_mode_ == "chirp") {
+      constexpr double start_hz = 0.05;
+      constexpr double end_hz = 5.0;
+      const double duration = std::max(roll_excitation_duration_, 1e-6);
+      const double log_ratio = std::log(end_hz / start_hz);
+      const double phase = 2.0 * kPi * start_hz * duration / log_ratio *
+        (std::exp(log_ratio * t / duration) - 1.0);
+      double window = 1.0;
+      if (roll_excitation_fade_ > 0.0 && t < roll_excitation_fade_) {
+        window *= 0.5 * (1.0 - std::cos(kPi * t / roll_excitation_fade_));
+      }
+      if (roll_excitation_fade_ > 0.0 && t > duration - roll_excitation_fade_) {
+        const double remaining = std::max(0.0, duration - t);
+        window *= 0.5 * (1.0 - std::cos(kPi * remaining / roll_excitation_fade_));
+      }
+      return roll_excitation_amplitude_ * window * std::sin(phase);
+    }
+    return 0.0;
   }
 
   double control_period_{0.02};
@@ -326,6 +461,26 @@ private:
   double desired_roll_{0.0};
   double desired_pitch_{0.0};
   double desired_yaw_{0.0};
+  bool roll_excitation_enabled_{false};
+  bool roll_excitation_started_{false};
+  std::string roll_excitation_mode_{"none"};
+  double roll_excitation_amplitude_{0.0};
+  double roll_excitation_duration_{60.0};
+  double roll_excitation_fade_{2.0};
+  double roll_excitation_period_{20.0};
+  double roll_excitation_start_delay_{0.0};
+  bool roll_torque_pulse_enabled_{false};
+  double roll_torque_pulse_nm_{0.0};
+  double roll_torque_pulse_duration_{0.05};
+  double roll_torque_pulse_start_delay_{6.0};
+  int roll_torque_pulse_frames_{3};
+  int roll_torque_pulse_frames_elapsed_{0};
+  bool roll_torque_pulse_started_{false};
+  bool roll_torque_pulse_complete_{false};
+  double roll_excitation_normalization_{1.0};
+  double roll_excitation_start_{0.0};
+  std::vector<double> roll_excitation_frequencies_;
+  std::vector<double> roll_excitation_phases_;
   double surge_gain_{50.0};
   double sway_gain_{50.0};
   std::string vel_mode_{"force"};
@@ -367,6 +522,9 @@ private:
   auv_control::Pid yaw_rate_pid_;
   rclcpp::Publisher<geometry_msgs::msg::Wrench>::SharedPtr wrench_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr pitch_pid_diag_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr roll_freq_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr roll_torque_pulse_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Wrench>::SharedPtr applied_sub_;

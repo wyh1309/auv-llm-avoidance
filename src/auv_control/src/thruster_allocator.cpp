@@ -3,6 +3,8 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <deque>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,10 @@ public:
       "/cmd_wrench", 10,
       std::bind(&ThrusterAllocator::on_cmd_wrench, this, std::placeholders::_1));
     command_timeout_ = declare_parameter("command_timeout", 0.5);
+    actuator_delay_frames_ = declare_parameter("actuator_delay_frames", 1);
+    if (actuator_delay_frames_ < 0 || actuator_delay_frames_ > 2) {
+      throw std::invalid_argument("actuator_delay_frames must be in [0, 2]");
+    }
     // Node clock, not wall clock: everything else in this stack runs on
     // simulation time, so a wall-clock watchdog would change behaviour
     // whenever RTF departs from 1.0.
@@ -77,9 +83,22 @@ private:
   {
     last_command_time_ = now();
     have_command_ = true;
+    command_queue_.push_back(*msg);
+    const auto delay = static_cast<std::size_t>(actuator_delay_frames_);
+    if (command_queue_.size() <= delay) {
+      publish_zero_output();
+      return;
+    }
+    const auto command = command_queue_.front();
+    command_queue_.pop_front();
+    allocate_and_publish(command);
+  }
+
+  void allocate_and_publish(const geometry_msgs::msg::Wrench & wrench)
+  {
     Eigen::Matrix<double, 6, 1> command;
-    command << msg->force.x, msg->force.y, msg->force.z,
-      msg->torque.x, msg->torque.y, msg->torque.z;
+    command << wrench.force.x, wrench.force.y, wrench.force.z,
+      wrench.torque.x, wrench.torque.y, wrench.torque.z;
 
     // Minimum-norm least-squares allocation accommodates the redundant thruster layout.
     Eigen::Matrix<double, 8, 1> thrusts =
@@ -133,8 +152,22 @@ private:
       message.data = 0.0;
       publisher->publish(message);
     }
+    command_queue_.clear();
     geometry_msgs::msg::Wrench zero;
     applied_publisher_->publish(zero);
+    publish_scale(horizontal_saturation_publisher_, 1.0);
+    publish_scale(vertical_saturation_publisher_, 1.0);
+    publish_scale(saturation_publisher_, 1.0);
+  }
+
+  void publish_zero_output()
+  {
+    for (auto & publisher : publishers_) {
+      std_msgs::msg::Float64 message;
+      message.data = 0.0;
+      publisher->publish(message);
+    }
+    applied_publisher_->publish(geometry_msgs::msg::Wrench());
     publish_scale(horizontal_saturation_publisher_, 1.0);
     publish_scale(vertical_saturation_publisher_, 1.0);
     publish_scale(saturation_publisher_, 1.0);
@@ -178,6 +211,8 @@ private:
   rclcpp::Time last_command_time_{0, 0, RCL_ROS_TIME};
   double command_timeout_{0.5};
   bool have_command_{false};
+  int actuator_delay_frames_{1};
+  std::deque<geometry_msgs::msg::Wrench> command_queue_;
 };
 
 int main(int argc, char ** argv)
