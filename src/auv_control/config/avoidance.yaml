@@ -1,0 +1,8 @@
+# 2026-12-08: frozen T11 avoidance envelope. Changing any value requires
+# rerunning the T10d envelope and corridor scenario.
+policy_id: 1
+v_max: 0.3
+wz_max: 0.3
+d_safe: 1.3
+scan_frame: horizontal_lidar_sensor
+# Require R_hi > 0.54 * w_d to avoid remaining in avoidance across a 0.6 m half-width corridor.

@@ -49,6 +49,14 @@ def generate_launch_description():
         output='screen',
     )
 
+    lidar_transform = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        arguments=['0.22', '0', '0.13', '0', '0', '0',
+                   'base_link', 'horizontal_lidar_sensor'],
+        output='screen',
+    )
+
     spawn_auv = Node(
         package='ros_gz_sim',
         executable='create',
@@ -63,6 +71,14 @@ def generate_launch_description():
         package='ros_gz_bridge',
         executable='parameter_bridge',
         parameters=[{'config_file': bridge_config}],
+        output='screen',
+    )
+
+    scan_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        arguments=['/scan@sensor_msgs/msg/LaserScan[ignition.msgs.LaserScan'],
+        parameters=[{'override_frame_id': 'horizontal_lidar_sensor'}],
         output='screen',
     )
 
@@ -137,7 +153,8 @@ def generate_launch_description():
             description='Arguments passed to Ignition Gazebo'),
         gz_sim,
         state_publisher,
+        lidar_transform,
         TimerAction(period=3.0, actions=[spawn_auv]),
-        TimerAction(period=1.0, actions=[thruster_bridge, depth_sensor]),
+        TimerAction(period=1.0, actions=[thruster_bridge, scan_bridge, depth_sensor]),
         TimerAction(period=4.0, actions=[allocator, controller]),
     ])
