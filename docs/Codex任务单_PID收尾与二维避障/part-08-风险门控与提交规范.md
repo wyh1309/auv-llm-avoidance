@@ -42,11 +42,13 @@ colcon test --packages-select auv_control --ctest-args -R risk_gate
 
 ## 8 阶段 F：场景与指标
 
-### T16 四场景扩展
+### T16 场景扩展（三世界 + netem）
 
-**目的**：论文 Table I 的四个场景必须可复现。T10b 已有单障碍与窄通道两个基础场景，这里补齐另外两个，并把场景切换做成 launch 参数。
+**目的**：论文 Table I 的场景条件必须可复现。T10b 已有单障碍与窄通道两个基础场景，这里补移动障碍，并把网络退化作为**运行条件**而不是一个新世界。原计划中的"四个世界"减为三个世界加一层 netem。
 
-**改动**：在 T10b 基础上补 `auv_scene_moving.sdf`（横向穿越的移动障碍）与 `auv_scene_channel_degraded.sdf`（窄通道 + 通信退化标记），并加 launch 参数 `scenario:=sparse|channel|moving|channel_degraded`，内部映射到对应 `world_name`。移动障碍用 `gz` 的 velocity command 或 `Trajectory` 插件驱动，参数写进注释。
+**改动**：在 T10b 基础上补 `auv_scene_moving.sdf`（横向穿越的移动障碍），并加 launch 参数 `scenario:=sparse|channel|moving`，内部映射到对应 `world_name`。移动障碍用 `gz` 的 velocity command 或 `Trajectory` 插件驱动，参数写进注释。
+
+**`auv_scene_channel_degraded.sdf` 已作废（2026-12-08）**：退化链路是网络时延与丢包，不是几何差异，复制一份世界会增加同步维护量却测不出新东西。改用 `tc netem` 在 `channel` 场景外层包一层，三档条件 `300 ms / 1000 ms / 2% 丢包`，由启动脚本施加并在 CSV 的场景列记成 `channel_netem_300ms` 等。备选方案（若容器内没有 `NET_ADMIN`）：在桥接层按时间戳丢弃消息，等价但侵入代码，先用 `tc` 试。
 
 `[TODO]`：移动障碍速度、穿越时刻、通道退化条件的具体定义由人定；论文写了的场景参数必须与 SDF 一致。
 
@@ -57,35 +59,37 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
   world_name:=auv_underwater scenario:=moving spawn_z:=-3.0
 ```
 
-**判据**：四个场景都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`ign topic -e` 或 `/scan` 序列能看出）；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
+**判据**：三个世界都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`ign topic -e` 或 `/scan` 序列能看出）；`tc netem` 三档条件能在 `channel` 场景上正确施加（用一次 ping 或 `/scan` 时间戳间隔核对实际时延），且 CSV 场景列与施加条件一致；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
 
 ---
 
-### T17 十指标记录器
+### T18 指标记录与跑批（2026-12-08 合并原 T17/T18）
 
-**目的**：Table I 的十列全部要有来源，不能事后补。
+**为什么合并**：记录器与跑批共用同一套 episode 启停、同一个结果目录、同一份场景参数。拆两张卡会各自实现一遍启动与落盘，再花时间对齐两份实现，合并成"单次运行脚本 + 循环脚本"两层。
 
-**改动**：新增 `auv_control/scripts/run_metrics.py`，订阅 `/odom`、`/scan`、`/avoidance_state`、`/cmd_wrench_applied`，一次运行输出一行汇总：
+**目的**：Table I 的十列全部要有来源，不能事后补；跑批只负责循环与落盘。
+
+**改动（单次运行）**：新增 `auv_control/scripts/run_experiment.py`，订阅 `/odom`、`/scan`、`/avoidance_state`、`/cmd_wrench_applied`，一次运行输出一行汇总 + 一份轨迹 CSV：
 
 ```text
-CR, d_min, SR, L, T, E, N_switch, N_cloud, RMSE, SAT
+CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT
 ```
 
 十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
 
-`[TODO]`：`N_cloud` 在还没有 LLM bridge 时先由 `/cloud_admit` 的上升沿计数代替，T19 接上后改为真实请求数，换的时候不要改列名。
+`[TODO]`：`N_cloud` 由 `/cloud_admit` 的上升沿计数（T19 已作废，不再改为真实请求数），换实现时不要改列名。
 
-**验收**：单次运行产出 1 行 CSV + 1 份轨迹 CSV。
+**验收（单次）**：单次运行产出 1 行 CSV + 1 份轨迹 CSV。
 
-**判据**：每个指标都有非 NaN 值；`L` 与轨迹积分一致（误差 < 2%）；`E` 在悬停时为正值（推进器在抵消浮力）。
+**判据（单次）**：每个指标都有非 NaN 值；`L` 与轨迹积分一致（误差 < 2%）；`E` 在悬停时为正值（推进器在抵消浮力）。
 
 ---
 
-### T18 B1-B5 全矩阵跑批
+#### T18 跑批层：B1-B5 全矩阵
 
 **目的**：把 Table I 填满。
 
-**改动**：新增 `scripts/run_matrix.sh`，循环 5 配置 × 4 场景 × N 重复，落盘 `results/matrix_YYYYMMDD.csv`。
+**改动**：新增 `scripts/run_matrix.sh`，循环调用 `run_experiment.py`，5 配置 × 场景 × N 重复，落盘 `results/matrix_YYYYMMDD.csv`。
 
 **重复次数与随机源（2026-11-16 定稿）**：仿真本身是确定性的，跑 5 次只会得到 5 份相同数据。所以采用**注入小扰动**，让重复真正有意义：
 
@@ -102,12 +106,12 @@ CR, d_min, SR, L, T, E, N_switch, N_cloud, RMSE, SAT
 
 ```bash
 bash src/auv_control/scripts/run_matrix.sh
-wc -l results/matrix_*.csv    # 期望 100 行 + 表头
+wc -l results/matrix_*.csv    # 期望 5 配置 × 条件数 × 5 次 + 表头
 ```
 
 **判据**：
 
-- 100 行齐全，无 NaN，无中断。
+- 行数等于 `5 × 条件数 × 5 + 1`（条件数由 `scenario_table.md` 定死后写进脚本 assert），无 NaN，无中断。
 - B2−B1 只在 `N_cloud`（和 `T`）上有差异，`d_min/SR` 无差异（这两行本应只差调度）。
 - B5−B4 在 `N_switch` 上明确下降（滞回起作用）。
 - 若某行出现"B3 的 d_min 反而更小"，先查是不是策略实现相比 B1 引入了新失效，不要直接当结论写进论文。
@@ -116,11 +120,13 @@ wc -l results/matrix_*.csv    # 期望 100 行 + 表头
 
 ---
 
-## 9 阶段 G（可选，不进关键路径）
+## 9 阶段 G（2026-12-08 删除，不进关键路径）
 
-### T19 LLM bridge 与 JSON schema
+### T19 LLM bridge 与 JSON schema [已作废 2026-12-08]
 
-**目的**：论文 Section III.D 的"自然语言指令 → 结构化控制块"。**优先级最低**，阶段 F 没跑通不要碰。
+**作废理由**：不进本单。JSON 合法性由云端服务侧的 serving 实验（E2）验证，不需要一个 ROS 节点做中转；`N_cloud` 继续由 `/cloud_admit` 上升沿计数，不再改为真实请求数。以下原卡内容仅作存档，不要再实现。
+
+**原目的**：论文 Section III.D 的"自然语言指令 → 结构化控制块"。**优先级最低**，阶段 F 没跑通不要碰。
 
 **改动**：新增 `auv_llm_bridge`，订阅 `/llm/command`（JSON 字符串），校验四字段 `target_depth, surge_vel, yaw_rate, duration`，越界拒绝，发布 `/goal_cmd_vel`。云端服务不在本仓库内。
 

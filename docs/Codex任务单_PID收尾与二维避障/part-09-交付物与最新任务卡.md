@@ -9,7 +9,7 @@
 | 横滚失稳诊断 | `docs/week8/t10c_roll_instability.md` | T10c-diag |
 | 操纵性标准动作结果（M1–M5） | `docs/week9/t10d_maneuvering.md` + `logs/t10d_*/` | T10d |
 | 场景参数表 | `docs/week8/scenario_table.md` | T16 |
-| 指标定义与结果矩阵 | `results/matrix_<日期>.csv` | T17 T18 |
+| 指标定义与结果矩阵 | `results/matrix_<日期>.csv` | T18 |
 | 每周工作汇报 | `docs/week8/第八周工作汇报.md` | 阶段结束 |
 
 ---
