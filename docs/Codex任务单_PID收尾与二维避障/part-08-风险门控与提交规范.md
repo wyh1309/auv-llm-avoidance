@@ -1,0 +1,240 @@
+### T15 风险门控（B5）
+
+**目的**：论文的核心方法。用单一风险评分 R(t) 同时门控三件事。
+
+**改动**：
+
+1. 实现 R(t)，三项与论文 Eq.(3) 一致：
+
+```text
+R = w_d · [1 − d_min/d_safe]+
+  + w_v · [v_r · u_los]+ / v_ref
+  + w_e · [|e| − σ]+ / e_ref
+```
+
+2. 门控：
+   - `R > R_hi` 且持续 `tau_dwell` → 进 avoidance；`R < R_lo` → 回 cruise（滞回）。
+   - 仅 `R < R_cloud` 时允许向上游请求云端（本任务只置一个 `/cloud_admit` 布尔量，不真的发 HTTP）。
+   - `σ(t) = σ_b(t)(1 + κR)`，`σ_b(t) = σ0 e^(−γt)`。
+
+**R 与 σ 是循环依赖，实现里必须定死**：R 含 `[|e| − σ]+`，而 σ 又含 R。统一规定**用上一拍的 R 计算本拍的 σ**，上一拍不存在时 R 取 0。不写这一条，每个人写出来的都不一样，实现时还会卡住。
+3. `N_switch` 在 `/avoidance_state` 里累计。
+
+`[TODO]`：`w_d, w_v, w_e, R_hi, R_lo, R_cloud, tau_dwell, κ, σ0, γ` 全部由人定。这些是论文里的参数表，必须人定后写进论文 Section IV。
+
+**验收**（不需要真实避障，先验门控逻辑）：
+
+```bash
+# 写成 ament_add_gtest 目标，不是 ros2 run 的裸可执行
+colcon test --packages-select auv_control --ctest-args -R risk_gate
+```
+
+`CMakeLists.txt` 里加 `ament_add_gtest(test_risk_gate test/test_risk_gate.cpp)` 并配好 `ament_target_dependencies`。现在 `CMakeLists.txt` 一个测试目标都没有，也没有 `ament_lint_auto`，要一并补上。
+
+**判据**：
+
+- 喂 `R` 在 `R_lo` 与 `R_hi` 之间来回抖动，`mode` 不切换（滞回生效），`N_switch` 不增。
+- 喂 `R > R_hi` 但持续 < `tau_dwell`，不切换。
+- 喂单调上升到 `R_hi` 之上并保持，只切换一次。
+- `R < R_cloud` 时 `/cloud_admit` 为真，否则为假。
+
+---
+
+## 8 阶段 F：场景与指标
+
+### T16 四场景扩展
+
+**目的**：论文 Table I 的四个场景必须可复现。T10b 已有单障碍与窄通道两个基础场景，这里补齐另外两个，并把场景切换做成 launch 参数。
+
+**改动**：在 T10b 基础上补 `auv_scene_moving.sdf`（横向穿越的移动障碍）与 `auv_scene_channel_degraded.sdf`（窄通道 + 通信退化标记），并加 launch 参数 `scenario:=sparse|channel|moving|channel_degraded`，内部映射到对应 `world_name`。移动障碍用 `gz` 的 velocity command 或 `Trajectory` 插件驱动，参数写进注释。
+
+`[TODO]`：移动障碍速度、穿越时刻、通道退化条件的具体定义由人定；论文写了的场景参数必须与 SDF 一致。
+
+**验收**：
+
+```bash
+ros2 launch auv_description gazebo_auv_fortress.launch.py \
+  world_name:=auv_underwater scenario:=moving spawn_z:=-3.0
+```
+
+**判据**：四个场景都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`ign topic -e` 或 `/scan` 序列能看出）；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
+
+---
+
+### T17 十指标记录器
+
+**目的**：Table I 的十列全部要有来源，不能事后补。
+
+**改动**：新增 `auv_control/scripts/run_metrics.py`，订阅 `/odom`、`/scan`、`/avoidance_state`、`/cmd_wrench_applied`，一次运行输出一行汇总：
+
+```text
+CR, d_min, SR, L, T, E, N_switch, N_cloud, RMSE, SAT
+```
+
+十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
+
+`[TODO]`：`N_cloud` 在还没有 LLM bridge 时先由 `/cloud_admit` 的上升沿计数代替，T19 接上后改为真实请求数，换的时候不要改列名。
+
+**验收**：单次运行产出 1 行 CSV + 1 份轨迹 CSV。
+
+**判据**：每个指标都有非 NaN 值；`L` 与轨迹积分一致（误差 < 2%）；`E` 在悬停时为正值（推进器在抵消浮力）。
+
+---
+
+### T18 B1-B5 全矩阵跑批
+
+**目的**：把 Table I 填满。
+
+**改动**：新增 `scripts/run_matrix.sh`，循环 5 配置 × 4 场景 × N 重复，落盘 `results/matrix_YYYYMMDD.csv`。
+
+**重复次数与随机源（2026-11-16 定稿）**：仿真本身是确定性的，跑 5 次只会得到 5 份相同数据。所以采用**注入小扰动**，让重复真正有意义：
+
+1. 每次运行扰动初始位姿：位置 ±0.1 m（x/y/z 独立均匀）、姿态 ±2°（roll/pitch/yaw 独立）。
+2. 噪声种子按 `run_index` 派生：`seed = base_seed ^ (run_index × 0x9E3779B1)`，每个（配置，场景，run）唯一。**禁止用同一组固定种子跑 5 次**，那样等于没扰动。
+3. IMU 噪声必须真的开着（σ 0.01，见 T6b）。**伪 DVL 的 σ_v 与伪 UGPS 的 σ_p 同样必须开着**（见 T7b）；
+   跑批前确认 `velocity_source: dvl`，不要停在 T10c 整定时用的 `odom` 真值档上。噪声关掉时扰动只剩初始位姿，5 次之间的差异会退化成"轨迹形状相同、起点不同"，方差会偏小——这一点要在论文里写清，不能拿偏小的方差当结论。
+
+重复次数固定 5。抖动范围与种子派生规则同时写进 `scenario_table.md`，跑批脚本从那里读，不许在两处各写一份。
+
+`[TODO]`：`base_seed` 的取值由人定，写进 `run_matrix.sh` 的参数，不要硬编码在循环里。
+
+**验收**：
+
+```bash
+bash src/auv_control/scripts/run_matrix.sh
+wc -l results/matrix_*.csv    # 期望 100 行 + 表头
+```
+
+**判据**：
+
+- 100 行齐全，无 NaN，无中断。
+- B2−B1 只在 `N_cloud`（和 `T`）上有差异，`d_min/SR` 无差异（这两行本应只差调度）。
+- B5−B4 在 `N_switch` 上明确下降（滞回起作用）。
+- 若某行出现"B3 的 d_min 反而更小"，先查是不是策略实现相比 B1 引入了新失效，不要直接当结论写进论文。
+
+`[GATE-2]`：全部通过才允许把数字填进论文 Table I。
+
+---
+
+## 9 阶段 G（可选，不进关键路径）
+
+### T19 LLM bridge 与 JSON schema
+
+**目的**：论文 Section III.D 的"自然语言指令 → 结构化控制块"。**优先级最低**，阶段 F 没跑通不要碰。
+
+**改动**：新增 `auv_llm_bridge`，订阅 `/llm/command`（JSON 字符串），校验四字段 `target_depth, surge_vel, yaw_rate, duration`，越界拒绝，发布 `/goal_cmd_vel`。云端服务不在本仓库内。
+
+`[TODO]`：四字段的取值范围与拒绝策略由人定。
+
+**验收**：投喂合法 JSON 与三组非法 JSON（字段缺失、越界、类型错）。
+
+**判据**：合法 JSON 转成正确 `/goal_cmd_vel`；三组非法 JSON 全部被拒绝且有明确 warning；空字符串不导致节点崩溃。
+
+---
+
+## 10 提交规范与门禁
+
+### 10.1 commit 格式
+
+```text
+<type>: <what changed>
+```
+
+type 只用：`feat` / `fix` / `test` / `docs` / `chore`。**信息里不用逗号**，需要并列用空格或分号。
+
+一个 commit 对应一张任务卡。T10 的每次增益调整单独 commit，信息里写明改了哪个轴、从多少到多少。
+
+### 10.2 每个 commit 前必须过
+
+```bash
+colcon build --symlink-install --packages-select auv_control auv_description
+git diff --check
+ros2 launch auv_description gazebo_auv_fortress.launch.py \
+  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+# 控制器冒烟：大部分卡改的都是控制器，只跑 false 挡不住回归
+ros2 launch auv_description gazebo_auv_fortress.launch.py \
+  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true headless:=true
+```
+
+前三条能正常起、无报错、无 NaN 警告，第四条能起且 `/cmd_wrench` 有输出，才算可提交。
+
+### 10.2b 两个会话并行时的分工（2026-11-16 新增）
+
+T2 与 T6b 可以并行，但它们**共用一个工作区和一条 `main`**，不加约束会互相覆盖。规矩：
+
+| | T2 | T6b |
+|---|---|---|
+| 可以改 | `scripts/imu_odom_compare.py`、`docs/week8/odom_frame_finding.md` | `urdf/auv.xacro`、`worlds/*.sdf`、`docs/week8/imu_gyro_fault.md` |
+| 禁止碰 | 任何 `auv_description` 下的文件 | `scripts/imu_odom_compare.py` |
+| 日志落盘 | `logs/t2_*` | `logs/t6b_*` |
+
+两条额外规矩：
+
+1. **`imu_odom_compare.py` 归 T2 独占。** T6b 验收静置角速度时**不要**用这个脚本（它正在被 T2 改),用 `ros2 topic echo /imu/data --once` 或 `ros2 topic hz` 就够——T6b 的判据只要频率、三轴量级、`a_z` 区间，不需要配对 CSV。
+2. **谁先提交谁先 push，后提交的先 `git pull --rebase` 再 push。** 两张卡的改动集不相交，rebase 不会冲突。**不许用 `git push --force`**。
+
+同时跑仿真:**可以两套并行**，做法见 `docs/week8/并行仿真环境隔离.md`。要点是每个终端都 export 配对的 `IGN_PARTITION` 与 `ROS_DOMAIN_ID`、两套都加 `headless:=true`。
+
+> **变量名是 `IGN_PARTITION`，不是 `GZ_PARTITION`**。Fortress 的 ign-transport11 只读 `IGN_` 前缀，`GZ_` 是 Garden 之后才有的别名。写错**不报错也不警告**，但分区不生效、两套仿真的 Gazebo 话题仍然互串。和 §1.1 的 `ign` / `gz` CLI 前缀是同一类坑。
+
+仍然不能并行的三件事：
+
+1. **`colcon build`**——两套跑同一个 `install/`，重编译会替换正在被另一边使用的文件。build 前在对话里说一声。
+2. **同一个文件的改动**——见上面的归属表。
+3. **`git push`**——后提交的先 `pull --rebase`。
+
+清理进程**不要用 `pkill -f "ign gazebo"`**。模式匹配不认分区（`IGN_PARTITION` 不出现在命令行里），会把另一套一起杀掉——这已经实测发生过一次。用对应终端的 Ctrl-C，或起的时候记下 PID 再 `kill -INT -$PID`。
+
+### 10.3 不许做的事
+
+1. 不许把 `/odom` 的真值直接说成"EKF 估计"。EKF 是后续独立任务，本单不含。
+2. 不许为了通过判据去调判据。判据改了就写在 commit 信息里，说明是数据不支持原门槛。
+3. 不许在论文里写本单还没跑出来的数。Table I 空着，直到 GATE-2 通过。
+4. 不许把三维避障的代码留在仓库里当"以后可能用"。只做水平面。
+
+---
+
+## 10.4 已知测量陷阱：`set_pose` 后的 `/odom` 伪速率（2026-12-07）
+
+**现象**：用 `ign service -s /world/auv_underwater/set_pose` 把机体瞬移到某个姿态后，
+紧随其后的那几帧 `/odom` 会报出约 **17.45 rad/s** 的巨大角速度。
+10° 的瞬移除以 ~10 ms 的采样间隔正好是 17.45，是个纯粹由采样周期决定的量。
+
+**成因**：`/odom` 由 Gazebo 自带的 `OdometryPublisher`（`auv.xacro:212`）发布，
+其 `twist.angular` 来自前后帧位姿的差分，不是物理引擎的真实角速度。
+`set_pose` 在一个物理步内改变位姿，差分就把它读成了一个极大的角速度。
+
+**为什么不能只当成日志噪声**：控制器订阅 `/odom`，该伪值直接进入 D 项：
+
+```
+tau_x ≈ -kd · 17.45 ≈ -13 N·m  →  饱和到 -5.38 N·m（正常释放为 -0.17 N·m，32 倍）
+```
+
+机体因此**真的**吃到一记冲击力矩。事后从拟合窗口里裁掉该帧**无济于事**——物理状态已经改变。
+
+**最危险的性质：随机命中。** 是否采到瞬移帧取决于记录器采样相位：
+
+| 数据集 | 释放首帧 \|p\| | 状态 |
+|---|---:|---|
+| `logs/t10_roll_decay/`（-40 m） | 0.0141 | 干净 |
+| `logs/t10_roll_decay_z8/A_10deg/run1` | 0.0260 | 干净 |
+| `logs/t10_roll_decay_z8/A_10deg/run2` | **17.4457** | 污染（RMS 6 倍，ωn 1.062 Hz） |
+| `logs/t10d_kd_down/F_decay` 五次 | **17.44–17.45** | 全部污染 |
+
+同一份代码、同一套协议，命中率从 1/3 变到 5/5。它不报错，只是偶尔给出一个看起来正常的坏数。
+
+**规矩**：
+
+1. **不要用 `set_pose` 做任何需要测角速率的扰动。** 需要初始姿态错位时，改用短力矩脉冲
+   （`tau_x = T0` 持续 `T_pulse` 后归零），根本不产生瞬移帧。
+2. 任何仍在使用 `set_pose` 的脚本，必须记录释放首帧 `|p|` 并断言其物理性
+   （10° 释放的物理上限约 `ωn·A ≈ 0.87 rad/s`；建议阈值 2.0 rad/s），
+   命中超限即判该次运行无效，不得静默平均。
+3. 现有脚本清单：`measure_roll_decay_matrix.py`、`measure_t10_responses.py` 均使用
+   `set_pose`。前者已改用脉冲激励；后者负责 GATE-1 的 roll 轴，若重新启用需先补第 2 条断言。
+
+**已受影响的数据**：`logs/t10_roll_decay_z8/` 的 A run2 与 B run1、
+`logs/t10d_kd_down/F_decay` 的全部尝试。这些运行不得计入任何均值或判据；
+它们的存在正是 2026-12-04 那次判据 4 比值 1.3046（假 FAIL）的来源。
+
+---
