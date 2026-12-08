@@ -31,3 +31,6 @@ compile_commands.json
 .env
 .env.*
 !.env.example
+
+# Third-party reference papers: copyrighted PDFs, not part of the deliverable
+相关论文/
