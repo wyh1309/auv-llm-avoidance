@@ -17,8 +17,11 @@ depth_attitude_controller:
     sway_gain: 50.0
     vel_mode: velocity
     yaw_mode: angle
-    v_max: 0.6
-    wz_max: 0.5
+    # T11 配置：钳位收到已验证包络。T10c 速度环与 T10d 的 M1-M5 全部在
+    # vx=0.3 m/s、|wz|<=0.3 rad/s 下实测，更高速度与转向率属未测区间。
+    # 边界取等不触发 clamp，所以这两个值不改变任何已有实测结果。
+    v_max: 0.3
+    wz_max: 0.3
     k_f: 12.898
     k_q_surge: 132.74
     k_q_sway: 204.29
@@ -27,7 +30,12 @@ depth_attitude_controller:
     # relation is changed by the T0c hydrodynamic coefficients.
     odom_timeout: 0.5
     depth: {kp: 13.20, ki: 0.20, kd: 26.00, out_min: -50.0, out_max: 50.0}
-    roll: {kp: 1.00, ki: 0.00, kd: 0.746, out_min: -7.0, out_max: 7.0}
+    # roll.kd 0.746 -> 0.3：0.746 是未通过 M1-M4 的档（M1 peak|p|=1.4209 rad/s）。
+    # 0.3 在力矩脉冲自由衰减下 3/3 有效、T10 五条判据全 PASS、同协议 wn_D/wn_P=1.1908，
+    # M1 peak|p|=0.3306 在 0.35 限内。依据 logs/t10d_kd_final 与
+    # reports/t10d_maneuver_diagnosis.md。kd=0.2 的 M1 峰值更低（0.2516）但没做衰减
+    # 验证，属未够格候选，不要当成 0.3 已是扫描最优。M5 螺旋下潜在 0.3 下仍 FAIL。
+    roll: {kp: 1.00, ki: 0.00, kd: 0.30, out_min: -7.0, out_max: 7.0}
     pitch: {kp: 1.50, ki: 1.50, kd: 1.40, out_min: -6.0, out_max: 6.0}
     yaw: {kp: 0.83, ki: 0.05, kd: 0.89, out_min: -5.0, out_max: 5.0}
     surge_vel: {kp: 20.0, ki: 5.0, kd: 0.0, out_min: -60.0, out_max: 60.0}
