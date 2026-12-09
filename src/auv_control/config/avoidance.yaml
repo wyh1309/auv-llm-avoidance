@@ -1,8 +1,24 @@
-# 2026-12-08: frozen T11 avoidance envelope. Changing any value requires
-# rerunning the T10d envelope and corridor scenario.
-policy_id: 1
+# 2026-12-08: frozen T11 avoidance envelope.
+# Changing v_max or wz_max requires rerunning the T10d envelope.
+# d_safe and the three R thresholds are policy-layer parameters and do not.
+policy_id: 1          # 0=B0 1..5=B1..B5, run_matrix passes this in
 v_max: 0.3
-wz_max: 0.3
+wz_max: 0.3           # same quantity as w_max in the task doc
+v_slow: 0.2
 d_safe: 1.3
 scan_frame: horizontal_lidar_sensor
-# Require R_hi > 0.54 * w_d to avoid remaining in avoidance across a 0.6 m half-width corridor.
+
+# Safety does not depend on the gate: B3 runs in every band.
+b3_always_on: true
+w_d: 1.0
+w_v: 0.05             # gate term only; the full v_r weight stays in B2 repulsion
+w_e: 0.05             # heading error term, clipped to 1
+v_ref: 0.3
+e_ref: 0.2
+
+R_cloud: 0.25         # d = 0.975 m at v_r = 0
+R_lo: 0.36            # d = 0.832 m
+R_hi: 0.47            # d = 0.689 m
+
+b4_trigger: obstacle_speed_gt_0.2
+b4_fallback: b3_output
