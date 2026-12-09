@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Verify headless 360-degree scan output in empty and obstacle scenes."""
+"""Measure headless 360-degree scan output in empty and obstacle scenes.
+
+The default output is logs/t11_scan_convention/default, not the tracked T8
+evidence directory. Re-running defaults no longer reproduces T8's 1.0127 m
+acceptance value: that value was the final frame, while this tool reports a
+20-frame median.
+"""
 import csv
 import argparse
 import json
@@ -19,7 +25,7 @@ from sensor_msgs.msg import LaserScan
 ROOT = Path(__file__).resolve().parents[3]
 if not (ROOT / 'src' / 'auv_control').is_dir():
     ROOT = Path(os.environ.get('AUV_WS_ROOT', '/home/yihan/auv_ws'))
-DEFAULT_OUT = ROOT / 'logs' / 't8_horizontal_lidar'
+DEFAULT_OUT = ROOT / 'logs' / 't11_scan_convention' / 'default'
 SPAWN_Z = -3.0
 
 
@@ -130,10 +136,16 @@ def main():
     parser.add_argument('--bearing-deg', type=float, default=0.0)
     parser.add_argument('--frames', type=int, default=20)
     parser.add_argument('--out', type=Path, default=DEFAULT_OUT)
+    parser.add_argument('--force', action='store_true',
+                        help='allow overwriting an output directory with summary.json')
     args = parser.parse_args()
     if args.frames < 1:
         parser.error('--frames must be positive')
     out = args.out if args.out.is_absolute() else ROOT / args.out
+    if (out / 'summary.json').exists() and not args.force:
+        parser.error(
+            f'{out / "summary.json"} already exists; use --force to overwrite '
+            'or choose another --out directory')
     out.mkdir(parents=True, exist_ok=True)
     launch_log = (out / 'launch.log').open('w')
     launch = subprocess.Popen([
