@@ -43,6 +43,7 @@ install(PROGRAMS scripts/measure_horizontal_lidar.py DESTINATION lib/${PROJECT_N
 install(PROGRAMS scripts/measure_t9v2.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t9v2)
 install(PROGRAMS scripts/measure_t10_responses.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t10_responses)
 install(PROGRAMS scripts/measure_t10c.py DESTINATION lib/${PROJECT_NAME} RENAME measure_t10c)
+install(PROGRAMS scripts/goal_commander.py DESTINATION lib/${PROJECT_NAME} RENAME goal_commander)
 install(PROGRAMS scripts/run_freq_id.py DESTINATION lib/${PROJECT_NAME} RENAME run_freq_id)
 install(PROGRAMS scripts/freq_id.py DESTINATION lib/${PROJECT_NAME} RENAME freq_id)
 install(PROGRAMS scripts/measure_roll_decay_matrix.py DESTINATION lib/${PROJECT_NAME} RENAME measure_roll_decay_matrix)
