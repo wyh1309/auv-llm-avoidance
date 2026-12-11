@@ -38,15 +38,22 @@ ros2 topic echo /scan --once --field ranges
 
 ---
 
-### T7b 伪 DVL 与伪 UGPS（新增 2026-11-24；执行位置在 T10c 之后、T18 之前）
+### T7b 伪 DVL 与伪 UGPS [已作废 2026-12-11]
 
-**编号归在阶段 C 是因为它属于补感知，但不要现在做**：先让 T10c 用 `/odom` 真值把速度闭环整定完，
-再回来做这一卡。理由与排期见 2.1 节"2026-11-24 定调"。
+**作废理由**（不是"来不及做"，是口径不需要）：四篇参考论文的状态反馈全部取自仿真器真值，只建模感知通道——参考1 MATLAB 理想量测；参考2 Gazebo `state pool`；参考3 / Wang IoTJ 2026 明写 UUV Simulator "provides the AUV dynamics and vehicle states, including position, velocity, attitude, and angular velocity"，且只建模成像声呐（30 m、120° 视场），其 HIL 实验也是 "state feedback from Gazebo"。本项目的论文主张是门控如何分配云预算，不是速度环鲁棒性，照此口径即可。
 
-**目的**：把真机的两个量测通道在仿真里补齐。真机装有 Water Linked DVL（`192.168.2.95`，
-输出机体系 u/v/w）与 UGPS（`192.168.2.94`，输出全局 x/y），但仿真里现在没有对应物——
-T10c 的速度闭环直接吃 `/odom` 的 `twist.linear.x/y` 真值，T11 之后的策略也直接吃真值位置。
-不补这一卡，论文里"状态反馈来自 DVL/UGPS"这句话在仿真侧没有落点。
+替代做法（已写入 `docs/改卡清单_2026-12-09.md` §7.2）：
+
+1. 论文里加一句"state feedback is taken from the simulator; obstacle perception is modelled on the sonar channel; velocity sensing is hardware-available but not closed in simulation"。
+2. 抗噪实验改为**扰动门控输入**：`noise_gate_pct` 给 `d_min` 与 `v_r` 各加相对噪声，P3 稀疏场景 5 次，看 `N_cloud` 与 `SR` 是否漂移。不碰 PID 增益，不进 510 矩阵。
+3. `velocity_source` 参数**不存在**，不要加；T11 的 `v_meas` 永远取 `/odom`。
+
+以下原卡内容仅作存档，**不要再实现**。`scripts/` 下没有 `dvl_sensor_sim.py`、`ugps_sensor_sim.py`，也不要新建。
+
+---
+
+**原目的**：把真机的两个量测通道在仿真里补齐。真机装有 Water Linked DVL（`192.168.2.95`，
+输出机体系 u/v/w）与 UGPS（`192.168.2.94`，输出全局 x/y），但仿真里现在没有对应物。
 
 **改动**（口径完全照抄 T7，不要另立一套）：
 
@@ -72,11 +79,9 @@ T10c 的速度闭环直接吃 `/odom` 的 `twist.linear.x/y` 真值，T11 之后
 
 - σ=0 时两路输出与真值一致（浮点精度）；
 - `dvl_v − odom_v` 的标准差 < 2σ_v，`ugps_p − odom_p` 的标准差 < 2σ_p；
-- `velocity_source` 从 `odom` 切到 `dvl` 后，T10c 的四条判据仍然全部满足——
-  **这是本卡真正的验收点**：换传感器不换控制律，如果切过去就不收敛，说明速度环的裕度是靠真值撑的。
+- ~~`velocity_source` 从 `odom` 切到 `dvl` 后，T10c 的四条判据仍然全部满足~~ **此条随本卡作废，不执行**。
 
-**完成后要改的地方**：T11 契约里 `v_meas` 的来源从 `/odom` 改为 `/dvl/velocity`，
-改完在 T11 卡上注明日期；T18 的噪声清单里加上 σ_v、σ_p（现在只写了 IMU 的 σ 0.01）。
+**完成后要改的地方**：~~T11 契约里 `v_meas` 改为 `/dvl/velocity`；T18 噪声清单加 σ_v、σ_p~~ **不执行**。
 
 ---
 
