@@ -1,34 +1,36 @@
 ## 7 阶段 E：二维避障
 
-**统一接口契约**（T11 定死，后面四个策略都遵守）：
+**统一接口契约**（T11 定死）：
 
 - 节点名 `auv_local_avoider`，运行频率 10 Hz，部署在 `auv_control` 包。
 - 订阅：`/odom`（pose+twist）、`/scan`（LaserScan）、`/goal_cmd_vel`（`geometry_msgs/Twist`，来自外层目标）。
-- 发布：`/cmd_vel`（`geometry_msgs/Twist`，改写后的机体系速度指令）、`/avoidance_state`。
-- `/avoidance_state` 字段固定：
+- 发布：`/cmd_vel`（`geometry_msgs/Twist`，改写后的机体系速度指令）、`/avoidance_state`（`std_msgs/Float64MultiArray`）、`/cloud_admit`（`std_msgs/Bool`，按门控判决给客户端的放行标志）。
+- `/avoidance_state` 字段固定（**2026-12-11 改，原 `mode`/`policy_id` 作废**）：
 
 ```text
-[0] mode (0=cruise, 1=avoidance)
+[0] speed_tier (0=nominal, 1=slow)
 [1] R(t)
 [2] d_min
-[3] policy_id (1..5 对应 B1..B5)
-[4] N_switch 累计换模式次数
+[3] cloud_admit 的当前值 (0/1)
+[4] N_switch 累计档位切换次数
+[5] d_front 前向 ±25° 扇区最小距离
 ```
 
-- **所有策略只输出机体系速度修正，不直接写力矩**。力矩由控制器负责。
+- **避障层只输出机体系速度修正，不直接写力矩**。力矩由控制器负责。
 - **只做水平面**：所有距离和视线向量取 x-y 投影，忽略 z。
 
-**五配置定义（B1–B5，T18 依赖这张表）**
+**唯一的本地策略：L1（2026-12-11 定稿，B1–B5 阶梯作废）**
 
-| 配置 | 名称 | 构成 | 与上一档的差别 |
-|---|---|---|---|
-| B1 | 朴素 APF | 固定阈值斥力 + 引力 | 基线 |
-| B2 | APF + 动态接近项 | B1 + 沿视线的接近速度 `v_r·u_los` 进斥力 | 只多这一项 |
-| B3 | 改进 APF | B2 + GNRON（目标附近斥力按 `distance_to_goal` 缩放） | 只多 GNRON |
-| B4 | VO | 速度障碍锥 + 锥外最近可行速度 | 换方法，不是 APF 的叠加 |
-| B5 | 风险门控 | B3 与 B4 按 `R(t)` 切换 + 云端降频 | 多一层调度 |
+| 项 | 定义 |
+|---|---|
+| 名称 | L1 |
+| 构成 | APF 斥力 + 引力 + 沿视线的接近速度项 `v_r·u_los` + GNRON |
+| 运行 | 10 Hz，全程常开，任何 \(R\)、任何云端状态下都不关闭、不降频 |
+| 地位 | 唯一的安全层；门控只调云预算和速度档，不调 L1 |
 
-B2 此前没有定义（T12–T15 只写了 B1/B3/B4/B5，而 T18 的判据里出现了 B2−B1）。现在按上表定死：B2 = B1 加接近速度项，B3 = B2 加 GNRON。这样 B2−B1 只差一项、B3−B2 只差一项，消融是干净的。
+旧的 B1–B5 五档阶梯（含 B2 差分、B4 VO、B5 的"B3/B4 按 R 切换"）**整体作废**，不再作为消融维度，也不进论文 Table I。理由：论文的主张是"门控只分配云预算、不承担安全"，四策略可插拔是另一篇论文的贡献，放在这里既稀释主张又拉长实验。
+
+`ApfPolicy` 内部的 `approach_term` / `gnron` 两个布尔开关保留（便于单点排障），但**实验矩阵只用全开**，不设 B1/B2 档。
 
 ### T10b 最小可用场景（阶段 E 的入口，必须先做）
 
@@ -90,9 +92,9 @@ public:
 };
 ```
 
-2. 策略用 pluginlib 或工厂注册，`policy_id` 由参数选（1..5）。
-3. 骨架负责：scan 极坐标转最近点、`d_min` 计算、安全钳位、发布。
-4. 五个策略类先全部返回零，只有骨架能跑。
+2. 只有一个策略类 `ApfPolicy`，不需要 pluginlib / 工厂：L1 是唯一实现，注册机制是空转。
+3. 骨架负责：scan 极坐标转最近点、`d_min` 与 `d_front` 计算、安全钳位、门控判决、发布。
+4. 骨架先跑通、策略先返回零，再填 APF。
 
 **三项参数已定（2026-12-08）**：`v_max = 0.30 m/s`，`w_max = 0.30 rad/s`，
 `d_safe = 1.30 m`。`w_max` 的依据是 T10d 的水平面验证包络
@@ -103,18 +105,71 @@ public:
 障碍表面到艇体半宽所需的 `0.15+0.19=0.34 m` 净空，而 `s=1.3 m` 约 `0.58 m`，
 留有约 `0.24 m` 余量。`/scan` 的 `d_min` 已是到障碍表面的距离，不再叠加障碍半径。
 
-**其余参数定稿（同日，与 `src/auv_control/config/avoidance.yaml` 一致）**
+**其余参数定稿（2026-12-11 与 `src/auv_control/config/avoidance.yaml` 对齐）**
 
 | 参数 | 值 | 依据 |
 |---|---|---|
-| `policy_id` | 0=B0，1..5=B1..B5 | 由 `run_matrix` 显式传入，不写死 |
+| `cloud_policy` | `P0` / `P1` / `P2` / `P3` | 由 `run_matrix` 显式传入，不写死 |
 | `v_slow` | 0.20 m/s | 高风险档下限，推导见 T15 |
 | `w_d / w_v / w_e` | 1.0 / 0.05 / 0.05 | 见 T15 的量级论证 |
 | `v_ref / e_ref` | 0.30 m/s / 0.20 rad | 同上 |
 | `R_cloud / R_lo / R_hi` | 0.25 / 0.36 / 0.47 | 同上 |
-| `b3_always_on` | true | 安全不依赖门控 |
-| `b4_trigger` | `obstacle_speed_gt_0.2` | 用障碍自身速度，不用 `v_r` |
-| `b4_fallback` | `b3_output` | 无可行速度时回退 |
+| `poll_period_s` | P1 0.1 s / P2 1.0 s / P0 与 P3 不用 | 只由 `cloud_policy` 决定 |
+| `cloud_timeout_s` | 2.0 s | 大于 netem 1000 ms 档的两倍 |
+| `latest_reply_only` | true | 旧回复一律丢弃 |
+| `max_inflight` | 4 | P1 的 10 Hz 真发靠它限流 |
+| `noise_gate_pct` | 0（跑批）/ 3（抗噪小表） | 见 7.2 条 |
+
+`policy_id`、`b3_always_on`、`b4_trigger`、`b4_fallback` 四个参数**删除**。L1 常开已经是唯一的运行方式，不需要开关；B4 不存在，它的两个参数一并删。
+
+**定稿 yaml（Codex 连注释一起照抄，不要自作主张保留旧键）**
+
+```yaml
+# 2026-12-11: frozen. L1 is the only local policy and runs always on.
+# Changing v_max or wz_max requires rerunning the T10d envelope.
+# d_safe and the three R thresholds are policy-layer parameters and do not.
+cloud_policy: P0      # P0 | P1 | P2 | P3, run_matrix passes this in
+v_max: 0.3
+wz_max: 0.3
+v_slow: 0.2
+d_safe: 1.3
+scan_frame: horizontal_lidar_sensor
+
+# L1 terms, both on in every experiment.
+approach_term: true
+gnron: true
+k_r: 1.0              # TODO(human)
+d0: 1.0               # TODO(human)
+k_a: 1.0              # TODO(human)
+
+# Gate weights, each term saturated at 1.
+w_d: 1.0
+w_v: 0.05             # gate term only; L1's approach term has its own weight
+w_e: 0.05
+v_ref: 0.3
+e_ref: 0.2
+
+R_cloud: 0.25         # d = 0.975 m at v_r = 0
+R_lo: 0.36            # d = 0.832 m
+R_hi: 0.47            # d = 0.689 m
+
+tau_dwell: 0.5        # s, applied in both directions
+kappa: 1.0
+sigma0: 0.05          # rad
+gamma: 0.2            # 1/s
+
+# Cloud client (T19R). base_url and api_key come from env, never from here.
+poll_period_p1: 0.1
+poll_period_p2: 1.0
+cloud_timeout_s: 2.0
+latest_reply_only: true
+max_inflight: 4
+
+# Gate-input noise for the robustness table only; 0 for the 510 runs.
+noise_gate_pct: 0
+```
+
+**这个文件由代码侧改，不由文档侧改**：新键必须与读取它的代码在同一个 commit 里落地，否则控制器启动时读到一半新一半旧。Codex 改完后**必须重启一次 `depth_attitude_controller` 与 `auv_local_avoider`**，确认没有 `parameter not declared` 报错。
 
 `d_safe` 与三档阈值是策略层参数，不进被控对象，改它们**不需要**重跑 T10d 包络；要重跑的是 T10b 通道几何核对与 T15 门控单测。只有改 `v_max`/`wz_max` 才需要重跑包络。
 
@@ -139,18 +194,18 @@ public:
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
   world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true
-ros2 run auv_control auv_local_avoider --ros-args -p policy_id:=1
+ros2 run auv_control auv_local_avoider --ros-args -p cloud_policy:=P0
 ros2 topic hz /avoidance_state        # 期望 ≈ 10 Hz
 ros2 topic echo /avoidance_state --once
 ```
 
-**判据**：`/avoidance_state` 10 Hz ± 1；`d_min` 在空世界时为量程上限；`mode` 恒为 0；`/cmd_vel` 等于 `/goal_cmd_vel`（策略全零，不干预）。
+**判据**：`/avoidance_state` 10 Hz ± 1；`d_min` 在空世界时为量程上限；`speed_tier` 恒为 0；`/cmd_vel` 等于 `/goal_cmd_vel`（策略全零，不干预）。
 
 **前置检查（2026-12-08 新增，B3 常开的安全前提）**：\(v_y\) 闭环从未验收过——T10c 只覆盖 \(v_x\) 与 \(w_z\)，`sway_vel_pid_` 有代码没实验；T10d 的 M1–M4 也都在 \(v_x=0.3\) 下测。B3 的侧向逃逸靠 \(v_y\)，所以先做阶跃：
 
 - \(\pm v_y\) 分别测，不得左右平均；同时给 \(v_x=0.2\)；
 - 档位 0.05 / 0.10 / 0.15 m/s，稳态误差 <10%，并记录整定时间 \(t_s\)；
-- 用 DVL 噪声档跑，不用 `/odom` 真值；
+- 用 `/odom` 反馈跑。**T7b（伪 DVL）不做、无 `velocity_source` 参数**，见 part-01 §2.1 与改卡清单 §7.2；
 - \(t_s>0.5\) s 时，横向档位上限从 0.10 提到 0.15：几何账是弱侧 0.3 m/s 需要 \(v_y\ge0.084\)，而一阶滞后 0.5 s 会把 0.10 档的实际横移从 0.19 m 压到 0.141 m，加转向 0.111 m 合计 0.252 m < 0.27 m，账就不平了。
 
 **B3 与 goal 的叠加（安全关键，禁止矢量相加）**：
@@ -169,18 +224,17 @@ v_perp = sat(vy_out, +/- v_y_max)
 
 ---
 
-### T12 APF 三档（B1/B2/B3，一个节点三个开关）[2026-12-08 合并原 T12/T12b/T13]
+### T12 APF 单档实现（L1，两项全开）[2026-12-11 由三档收缩]
 
-**为什么合并**：三档只差两个布尔项，原先拆三张卡等于三套 launch、三份参数读取、三次回归，重复劳动比算法本身贵。合并后消融仍然干净：B1 两个开关全关，B2 只开 `approach_term`，B3 再开 `gnron`。
+**为什么收缩**：原先藏在三个布尔开关后面的是 B1/B2/B3 三档消融。既然论文不再做多策略对比，这三档就没有实验价值；留三个开关只是让代码可排障。实现仍按两个布尔项写，跑实验时恒为全开。
 
-**目的**：一条实现路径产出 B1/B2/B3 三档，作为多方法对比的基线组。
+**目的**：产出唯一的安全层 L1 = APF 斥力 + 引力 + 接近速度项 + GNRON，10 Hz 常开。
 
-**改动**：实现 `ApfPolicy`，参数 `approach_term: false|true`、`gnron: false|true`，`policy_id` 1/2/3 分别映射 (off,off)/(on,off)/(on,on)。
+**改动**：实现 `ApfPolicy`，参数 `approach_term: true`、`gnron: true`（默认值即全开，允许临时关掉排障）。
 
 - 引力朝目标，斥力 `k_r(1/d − 1/d0)`，`d < d0` 时生效；
-- `approach_term` 打开时，把沿视线的接近速度 `v_r·u_los` 计入斥力，迎面提前加大、远离减弱；
-- `gnron` 打开时，目标附近的斥力按 `distance_to_goal` 缩放；
-- 三档共用同一份 yaml 与同一套回归，只切开关。
+- 接近速度项：把沿视线的接近速度 `v_r·u_los` 计入斥力，迎面提前加大、远离减弱；
+- GNRON：目标附近的斥力按 `distance_to_goal` 缩放，避免目标点在障碍旁时滞留。
 
 `[TODO]`：`k_r`、`d0`、`k_a`、接近项权重、GNRON 缩放指数由人定。
 
@@ -188,41 +242,37 @@ v_perp = sat(vy_out, +/- v_y_max)
 
 **判据**：
 
-- B1 能绕过单障碍并到达目标 1 m 内；B1/B2 在窄通道允许失败，但要记录失败形态（停滞点坐标、`d_min`）。
-- B2 的 `d_min` 不低于 B1；其余表现应与 B1 接近。若 B2 明显改变静态场景表现，说明这一项实现超范围了，回头查有没有顺手把 GNRON 也加进去。
-- B3 与 B2 对比，`d_min` 不减、成功率不低于 B2。窄通道不承担 GNRON 判别，只验"不撞、能走通"；判别力放到随机布局的成功率（B3 vs B1）。
+- L1 能绕过单障碍并到达目标 1 m 内；窄通道允许慢但要能走通，失败时记录停滞点坐标与 `d_min`。
+- 关掉接近项与 GNRON 的版本只用于排障对比，**不进实验矩阵、不进论文**。
 
 **判据前提（2026-12-08 更新，`d_safe=1.3` 已定）**：`d_min` 是传感器原点到障碍表面的距离。1.2 m 通道中线 \(d=0.6\)、\(R_d=0.538w_d\)，已进慢档。**0.8 m 变体不建**：1.2 m 就够演出慢档与云拒绝，更窄只是把裕度再压 0.09 m（仿真接触时传感器读数 0.21 m，仅高于盲区 0.01 m），多一天建模换不到新结论；0.692 只在换算里留作对照。旧注记里的 0.48 是减掉艇体半径后的净空，与 R 的口径不一致，已作废。
 
-直通道两侧斥力横向抵消，B1 不会被困，"窄通道 B3 必过而 B1/B2 不能"不能靠它验；GNRON 的判别力放到随机布局的成功率，本卡只验单障碍绕行与通道内不撞、能走通。
+直通道两侧斥力横向抵消，L1 不会被困；"窄通道必须靠 GNRON 才过"这种判据不能靠直通道验，本卡只验单障碍绕行与通道内不撞、能走通。
 
 ---
 
-### T12b APF 加动态接近项（B2）[已合并至 T12，2026-12-08]
+### T12b APF 加动态接近项（原 B2）[已并入 T12，2026-12-11 随 B 阶梯作废]
 
-内容与判据并入 T12 的 `approach_term` 开关，原独立卡不再执行。原卡判据"B2 的 `d_min` 不低于 B1；其余表现应与 B1 接近"保留在 T12 中。
-
----
-
-### T13 改进 APF（B3：只加 GNRON）[已合并至 T12，2026-12-08]
-
-内容与判据并入 T12 的 `gnron` 开关，原独立卡不再执行。原卡判据"B3 与 B2 对比，`d_min` 不减、成功率不低于 B2"保留在 T12 中，窄通道那条另受 T12 末尾的判据前提约束。
+原卡内容并入 T12 的 `approach_term` 布尔项，作为 L1 的组成部分，不再单独消融。
 
 ---
 
-### T14 VO（B4：速度障碍）
+### T13 改进 APF（原 B3：GNRON）[已并入 T12，2026-12-11 随 B 阶梯作废]
 
-**目的**：处理移动障碍。APF 只看距离，看不到相对速度。
+原卡内容并入 T12 的 `gnron` 布尔项，作为 L1 的组成部分，不再单独消融。
 
-**改动**：实现 `VelocityObstacle`：由 `d_min` 对应的障碍点与相对速度，构造速度障碍锥，选锥外最近可行速度。
+---
 
-`[TODO]`：时间视界 `tau` 由人定。
+### T14 VO（原 B4：速度障碍）[已作废 2026-12-11]
 
-**验收**（分两步，第二步必须等 T16 做完才执行）：
+**作废理由**：B 阶梯整体取消，L1 是唯一的本地策略，不存在"按 \(R\) 切 VO"这一层。移动障碍场景（T16）仍保留，用来验 L1 + 门控在动障下的表现，但**不再实现 VO**。
 
-1. 静态（T10b 的 `auv_scene_obstacle`）：B4 不比 B3 差，`d_min` 不减，碰撞率为 0。
-2. 动态（T16 的 `auv_scene_moving`，横向穿越、速度 0.9 m/s、AUV 0.3 m/s）：B4 的 `d_min` 明确大于 B3 且碰撞率为 0。**这一步提前做会测不出差异，因为那时还没有移动障碍场景。**
+`VelocityObstacle` 类、时间视界 `tau`、B4 与 B3 的对比判据全部不执行。`avoidance.yaml` 里的 `b4_trigger`、`b4_fallback` 两个参数一并删除。以下原卡内容仅作存档。
 
-**判据**：B4 与 B3 对比，B4 的 `d_min` 更大（更安全）且碰撞率为 0；在静态窄通道场景 B4 不劣于 B3（VO 不该破坏静态表现）。
+**原目的**：处理移动障碍。APF 只看距离，看不到相对速度。
+
+**原改动**：实现 `VelocityObstacle`：由 `d_min` 对应的障碍点与相对速度，构造速度障碍锥，选锥外最近可行速度。
+
+**原判据**：B4 与 B3 对比，B4 的 `d_min` 更大（更安全）且碰撞率为 0；在静态窄通道场景 B4 不劣于 B3。
 
 ---

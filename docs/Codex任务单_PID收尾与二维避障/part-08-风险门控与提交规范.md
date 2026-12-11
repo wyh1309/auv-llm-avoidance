@@ -1,8 +1,8 @@
-### T15 风险门控（B5）
+### T15 风险门控（P3）
 
-**目的**：论文的核心方法。用单一风险评分 \(R(t)\) 决定三件事：云端是否放行、是否降速、动障时是否切 B4。**门控不决定"要不要避障"**——B3 全程在跑，安全不依赖门控。
+**目的**：论文的核心方法。用单一风险评分 \(R(t)\) 决定两件事：云端是否放行、是否降速。**门控不决定"要不要避障"、也不承担安全**——L1 全程在跑。
 
-**为什么改口径（2026-12-08）**：旧口径把 cruise 定义成"完全不避障"，于是 \(R_{lo}\) 与 \(R_{hi}\) 之间是盲区：离墙 0.6 m 却按纯跟踪跑。而且旧口径要求"1.2 m 通道保持 cruise"，与"触发要来得及"互斥：\(R_{hi}>0.538w_d\) 时触发点 \(d<0.6\) m，0.3 m/s 只剩 1.6 s，弱侧横移 0.111 m，绕不开 0.27 m。两条不能同时成立，所以安全交给常开的 B3，R 只做调度。
+**为什么改口径（2026-12-08）**：旧口径把 cruise 定义成"完全不避障"，于是 \(R_{lo}\) 与 \(R_{hi}\) 之间是盲区：离墙 0.6 m 却按纯跟踪跑。而且旧口径要求"1.2 m 通道保持 cruise"，与"触发要来得及"互斥：\(R_{hi}>0.538w_d\) 时触发点 \(d<0.6\) m，0.3 m/s 只剩 1.6 s，弱侧横移 0.111 m，绕不开 0.27 m。两条不能同时成立，所以安全交给常开的 L1，R 只做调度。
 
 **改动**：
 
@@ -16,23 +16,25 @@ R = w_d · min(1, [1 − d_min/d_safe]+)
 
 逐项饱和是为了防止某一项单独穿过整条滞回带（\(w_e\) 满量程 0.05 < 半带 0.055），也让 \(w_v=0.05\) 的反馈环增益被压住。
 
-2. 三档调度（不是三态避障）：
+2. 两档调度（不是三态避障，也没有 VO 分支）：
 
-| 条件 | 云端 | 速度 | B4 |
-|---|---|---|---|
-| \(R < R_{cloud}\) | 放行 | \(v_{\max}\) | 仅动障触发 |
-| \(R_{cloud} \le R \le R_{hi}\) | 拒绝 | \(v_{\max}\) | 仅动障触发 |
-| \(R > R_{hi}\) | 拒绝 | \(v_{slow}\) | 仅动障触发 |
+| 条件 | 云端放行 | 速度 |
+|---|---|---|
+| \(R < R_{cloud}\) | 放行 | \(v_{\max}\) |
+| \(R_{cloud} \le R \le R_{hi}\) | 拒绝 | \(v_{\max}\) |
+| \(R > R_{hi}\) | 拒绝 | \(v_{slow}\) |
 
-B3 在所有档位都跑。`/avoidance_state.mode` 只记录调度档（0=nominal，1=slow），不再表示"有没有避障"。
+L1 在所有档位都跑、同频。`/avoidance_state[0]` 记 `speed_tier`（0=nominal，1=slow），不再表示"有没有避障"。
 
 3. 滞回与 dwell：进 slow 档要 \(R>R_{hi}\) 持续 `tau_dwell`，回 nominal 要 \(R<R_{lo}\) 持续 `tau_dwell`。**双向都要 dwell**，单靠带宽挡不住持续数秒的转向误差。
 
 4. \(\sigma(t)=\sigma_b(t)(1+\kappa R)\)，\(\sigma_b(t)=\sigma_0 e^{-\gamma t}\)。R 与 σ 循环依赖，统一用**上一拍的 R** 计算本拍的 σ，上一拍不存在时 R 取 0。
 
-5. `N_switch` 累计模式切换（进入与退出都计）；`N_cloud` 累计 `/cloud_admit` 上升沿。
+5. `N_switch` 累计档位切换（进入与退出都计）；`N_cloud` 累计**客户端真实发出请求的次数**（由 `/cloud_request` 上升沿计，不再用 `/cloud_admit`）。
 
-`[TODO]`：`tau_dwell`、`κ`、`σ0`、`γ` 由人定；`σ0` 按航向误差的量级取（建议 0.05 rad 起）。
+**参数已定（2026-12-11，不要再问）**：`tau_dwell = 0.5 s`、`kappa = 1.0`、`sigma0 = 0.05 rad`、`gamma = 0.2 s⁻¹`。干跑 12 次后再调，调之前的判据按这组值写。
+
+**门控输入抗噪（替代 T7b）**：`noise_gate_pct` 参数（默认 0）。非零时对进入 R 计算的 `d_min` 与 `v_r` 各叠加相对噪声 \(N(0,\,(p\cdot|{\cdot}|)^2)\)，**只扰动门控输入，不扰动 L1 的斥力、不扰动任何 PID 增益**。用途见改卡清单 §7.2 第 3 条，单列一张小表，不进 510 矩阵。
 
 **验收**（不需要真实避障，先验门控逻辑）：
 
@@ -46,7 +48,7 @@ colcon test --packages-select auv_control --ctest-args -R risk_gate
 **判据**：
 
 - 喂**完整 R**（三项合成），不是只喂距离项。
-- R 在 \(R_{lo}\) 与 \(R_{hi}\) 之间抖动（幅度小于带宽），`mode` 不切换，`N_switch` 不增。
+- R 在 \(R_{lo}\) 与 \(R_{hi}\) 之间抖动（幅度小于带宽），`speed_tier` 不切换，`N_switch` 不增。
 - R > \(R_{hi}\) 但持续 < `tau_dwell`，不切换；持续 ≥ `tau_dwell`，只切换一次；回 nominal 同样要 dwell。
 - 边界用 \(R_{hi}\pm0.01\) 断言：\(d=0.689\) 对应 \(R=0.47\)，规则是严格大于，不能用恰好等于的点。
 - R < \(R_{cloud}\) 时 `/cloud_admit` 为真，否则为假；slow 档内恒为假。
@@ -92,7 +94,7 @@ CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT
 
 十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
 
-`[TODO]`：`N_cloud` 由 `/cloud_admit` 的上升沿计数（T19 已作废，不再改为真实请求数），换实现时不要改列名。
+`N_cloud` 改为**真实请求数**：由 T19R 客户端在每次实际发出 HTTP 请求时把 `/cloud_request` 置真一拍，记录器数上升沿。列名不变，含义从"放行次数"变成"发出去的次数"——这两者在 P1/P2 下不同（轮询不看门控），在 P3 下相同。论文里写清是哪一种。
 
 **验收（单次）**：单次运行产出 1 行 CSV + 1 份轨迹 CSV。
 
@@ -104,15 +106,28 @@ CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT
 
 **目的**：填满论文两张表。固定场景负责 B1–B5 的干净消融，随机布局负责泛化成功率，netem 负责云端链路的敏感性。
 
-**改动**：`scripts/run_matrix.sh` 循环调用 `run_experiment.py`，分三批：
+**改动**：`scripts/run_matrix.sh` 循环调用 `run_experiment.py`，分三批（**2026-12-11 换 510 次矩阵，原 480 行作废**）：
 
-| 批次 | 配置 | 条件 | 重复 | 行数 |
+| 批次 | 调用策略 | 条件 | 重复 | 行数 |
 |---|---|---|---|---|
-| A 固定场景 | B1–B5 | sparse / channel / moving | 5 | 5×3×5 = 75 |
-| B 随机布局 | B0 / B1 / B3 / B5 | 30 个布局（8/16/24 障碍各 10） | 3 | 4×30×3 = 360 |
-| C netem | B5 | 5 个稀疏布局（8 障碍档 seed 0–4）× 300 ms / 1000 ms / 2% 丢包 | 3 | 1×5×3×3 = 45 |
+| A 固定场景 | P0 / P1 / P2 / P3 | sparse / channel / moving | 5 | 4×3×5 = 60 |
+| B 随机布局 | P0 / P1 / P2 / P3 | 30 个布局（8/16/24 障碍各 10） | 3 | 4×30×3 = 360 |
+| C netem | P1 / P3 | 5 个稀疏布局（8 障碍档 seed 0–4）× 300 ms / 1000 ms / 2% 丢包 | 3 | 2×5×3×3 = 90 |
 
-合计 480 行 + 表头。B0 的 90 次是执行段真跑，不能省。
+合计 **510 行** + 表头。P0 是"只有本地 L1、完全不开云"的对照臂，也是 510 次里唯一不依赖云端服务可达的臂，**不能省**——没有它就没有"云到底有没有用"的基线。
+
+四臂定义：
+
+| 臂 | 调用策略 |
+|---|---|
+| P0 | 不调云，只有 L1 |
+| P1 | 10 Hz 轮询真发 HTTP，`max_inflight=4` |
+| P2 | 1 Hz 轮询真发 HTTP |
+| P3 | 风险门控（本文方法），\(R < R_{cloud}\) 才发 |
+
+B0（服务器独占、本地不开）只作 upper bound，10 布局 × 3 = 30 次，**不计入 510**，论文里写明实际布局数。
+
+C 批取 P1 与 P3 两臂，就是为了把"降级网络下门控是否有用"做成对照：P1 在 1 s 延迟下会把 10 次/秒的请求全堵在队列里，P3 只在放行时发。**"云端整体挂掉"不进 510 矩阵**，由 T19R 的验收单独测（见该卡第 4 条）。
 
 **布局生成（新增 `scripts/gen_layouts.py`）**：10×10 m 场，0.3 m 圆柱，障碍数 8/16/24 各 10 个布局，固定 seed。生成后必须过可达性检查：按 \(0.12+0.05\) m 膨胀的栅格上 A\* 能找到 start→goal 才入库，否则重采样；start 与 goal 各留 1 m 净空。SDF 写进 `worlds/layouts/`，参数与 seed 写进 `scenario_table.md`。
 
@@ -120,44 +135,108 @@ CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT
 
 1. 每次运行扰动初始位姿：位置 ±0.1 m（x/y/z 独立均匀）、姿态 ±2°（roll/pitch/yaw 独立）。
 2. 种子按 `seed = base_seed ^ (run_index × 0x9E3779B1) ^ layout_seed` 派生，每个（配置，条件，run）唯一。**禁止用同一组固定种子**。
-3. IMU 噪声必须真的开着（σ 0.01）；伪 DVL 的 σ_v 与伪 UGPS 的 σ_p 同样必须开着；跑批前确认 `velocity_source: dvl`，不要停在 `odom` 真值档。噪声关掉时方差会偏小，论文要写明。
+3. **噪声口径（2026-12-11 更正，原"IMU + 伪 DVL + 伪 UGPS 必须开着"作废）**：跑批只需确认两件事——**深度通道噪声在开**（`depth_sensor.yaml`）、**`/scan` 是真渲染不是真值**。IMU 不在控制回路里（控制器不订阅 `/imu/data`），DVL 与 UGPS 的仿真节点不存在也不建（T7b 不做），所以 `velocity_source` 这个参数根本不存在，不要去加。
 
-`[TODO]`：`base_seed` 的取值由人定，写进 `run_matrix.sh` 的参数，不要硬编码在循环里。
+`base_seed = 20261225`，写进 `run_matrix.sh` 参数，不硬编码在循环里。
 
 **验收**：
 
 ```bash
 bash src/auv_control/scripts/run_matrix.sh
-wc -l results/matrix_*.csv    # 期望 480 行 + 表头
+wc -l results/matrix_*.csv    # 期望 510 行 + 表头
 ```
 
 **判据**：
 
-- 行数 assert 480，无 NaN，无中断；**RTF/掉帧复测（T8）从建议改为必须**——480 次规模下掉帧会污染全部指标。
-- A 批：B2−B1 在静态场景的 `d_min/SR` 无显著差异（这两档只差接近项）；B5−B3 的差异只出现在 `N_cloud` 与 `T`。
-- B 批：B3 成功率高于 B1 并给 95% 置信区间；B5 成功率不低于 B3；`N_cloud` 在 8 障碍档 >0、在 24 障碍档接近 0。
-- B0 只作 upper bound：报告 `L/T/E` 的下界，不声称本文方法优于它；曲率不可行的布局记 `infeasible`，不计入均值。
-- C 批：`T` 随延迟单调增，`SR` 不降；出现 NaN 即整批失败。
+- 行数 assert 510，无 NaN，无中断；**RTF/掉帧复测（T8）从建议改为必须**——510 次规模下掉帧会污染全部指标。
+- A 批：P0 的 `SR` 是本地安全层的能力上限，P1/P2/P3 都不得低于 P0；P3 的 `N_cloud` 必须显著小于 P1（至少低一个量级），否则门控等于没开。
+- B 批：P3 的 `SR` 不低于 P0、且 `N_cloud` 随障碍密度上升而上升（8 障碍档 > 24 障碍档）；P1/P2 在 1 s 级延迟下允许 `SR` 下降，但要记录下降幅度。
+- B0 只作 upper bound：报告 `L/T/E_cmd` 的下界，不声称本文方法优于它；曲率不可行的布局记 `infeasible`，不计入均值。
+- C 批：P1 与 P3 在同一延迟档下对比——`T` 随延迟单调增，P3 的 `SR` 不降幅度大于 P1；出现 NaN 即整批失败。
 
 `[GATE-2]`：全部通过才允许把数字填进论文 Table I。
 
 ---
 
-## 9 阶段 G（2026-12-08 删除，不进关键路径）
+## 9 阶段 G：云端客户端
 
-### T19 LLM bridge 与 JSON schema [已作废 2026-12-08]
+### T19R 边端云客户端（2026-12-11 替代已作废的 T19）
 
-**作废理由**：不进本单。JSON 合法性由云端服务侧的 serving 实验（E2）验证，不需要一个 ROS 节点做中转；`N_cloud` 继续由 `/cloud_admit` 上升沿计数，不再改为真实请求数。以下原卡内容仅作存档，不要再实现。
+**作废的是哪一版**：原 T19 是"自然语言指令 → 结构化控制块"的 bridge，订阅 `/llm/command`、校验四字段、发 `/goal_cmd_vel`，已被判定不进本单。**T19R 不是它的复活**：T19R 不下发目标，只把状态摘要送给云、把云返回的限幅建议交给控制器。原来的四字段 `target_depth, surge_vel, yaw_rate, duration` 也不再使用，改用下面的新 schema。
 
-**原目的**：论文 Section III.D 的"自然语言指令 → 结构化控制块"。**优先级最低**，阶段 F 没跑通不要碰。
+**目的**：让论文里的"真实云端"成立。没有这个节点，`N_cloud` 只能是门控放行次数，论文的核心主张（门控分配云预算）就没有实测支点。
 
-**改动**：新增 `auv_llm_bridge`，订阅 `/llm/command`（JSON 字符串），校验四字段 `target_depth, surge_vel, yaw_rate, duration`，越界拒绝，发布 `/goal_cmd_vel`。云端服务不在本仓库内。
+**改动**：新增 `auv_control/scripts/cloud_client_node.py`，Node 名 `auv_cloud_client`，10 Hz 主循环。
 
-`[TODO]`：四字段的取值范围与拒绝策略由人定。
+订阅：
 
-**验收**：投喂合法 JSON 与三组非法 JSON（字段缺失、越界、类型错）。
+| 话题 | 类型 | 用途 |
+|---|---|---|
+| `/avoidance_state` | `std_msgs/Float64MultiArray` | 取 R、`d_min`、`d_front`、`speed_tier` |
+| `/odom` | `nav_msgs/Odometry` | 取当前速度、航向、位置 |
+| `/goal_cmd_vel` | `geometry_msgs/Twist` | 取外层的目标速度，作为任务语义的一部分 |
+| `/cloud_admit` | `std_msgs/Bool` | P3 下由门控决定，P1/P2 恒真 |
 
-**判据**：合法 JSON 转成正确 `/goal_cmd_vel`；三组非法 JSON 全部被拒绝且有明确 warning；空字符串不导致节点崩溃。
+发布：
+
+| 话题 | 类型 | 语义 |
+|---|---|---|
+| `/cloud_setpoint` | `geometry_msgs/Twist` | 云端返回并限幅后的速度建议；超时或校验失败时不发 |
+| `/cloud_request` | `std_msgs/Bool` | 每次**真实发出** HTTP 请求时置真一拍 |
+| `/cloud_status` | `std_msgs/Float64MultiArray` | `[0] ok` `[1] ttft_ms` `[2] tpot_ms` `[3] queue_depth` `[4] reply_age_ms` |
+
+**请求 schema**（`POST {base_url}/v1/chat/completions`，`enable_thinking=false`）：
+
+```json
+{
+  "task":   {"goal_speed": 0.30, "goal_heading_deg": 12.0, "mode": "track"},
+  "state":  {"d_min": 0.94, "d_front": 2.10, "R": 0.31,
+             "v_body": [0.30, 0.02, 0.0], "yaw_deg": 12.0, "speed_tier": 0},
+  "history": [{"R": 0.28, "action": "nominal", "age_s": 0.2},
+              {"R": 0.30, "action": "slow", "age_s": 0.4}]
+}
+```
+
+`history` 最多 5 条，只放 `R`/`action`/`age_s`，不放原始 scan。
+
+**响应 schema**（严格四字段，多一个少一个都判失败）：
+
+```json
+{"surge_vel": 0.28, "yaw_rate": 0.05, "depth_set": -3.0, "reason_tag": "slow_down"}
+```
+
+- `surge_vel ∈ [0, 0.30]`、`yaw_rate ∈ [-0.30, 0.30]`、`depth_set ∈ [-8, 0]`，出界即钳位并记一次 `clip`；
+- `reason_tag` 只能是 `nominal` / `slow_down` / `yield` / `hold` 四个值之一，不在集合内判失败；
+- 解析失败、超时、HTTP 非 200 一律**不发布 `/cloud_setpoint`**，本地 L1 继续跑，不是"发一个零速度"。
+
+**四件必做**：
+
+1. **有界队列** `max_inflight = 4`。P1 的 10 Hz 真发在 1 s 延迟下会堆请求：超限直接丢弃并累加 `dropped`，不排队、不阻塞主循环。异步取回，主循环不等 HTTP。
+2. **只取最新**：`latest_reply_only = true`，回来晚于一个轮询周期的回复丢弃，计 `stale`。`reply_age_ms` 落盘，论文里报它的均值与 95 分位。
+3. **超时** `cloud_timeout_s = 2.0`，超时后回退（就是不发布），并计 `timeout`。
+4. **云不可用时自证不拖垮**：把 `base_url` 指向一个不存在的端口，跑 10 分钟，要求 `/cmd_vel` 的 10 Hz 不抖、`dropped`/`timeout` 计数正常增长、节点不崩。这条是审稿人会问的"云挂了会怎样"。
+
+`[TODO]`：`base_url` 与 API key 由人填，走环境变量 `CLOUD_BASE_URL` / `CLOUD_API_KEY`，**不许写进 yaml 或代码**。
+
+**验收**：
+
+```bash
+# 1 服务在线
+export CLOUD_BASE_URL=http://127.0.0.1:8000
+ros2 run auv_control cloud_client_node --ros-args -p cloud_policy:=P1
+ros2 topic echo /cloud_status --once     # ok=1 ttft 有值
+ros2 topic hz /cloud_request             # 期望 ≈ 10 Hz
+# 2 服务离线
+export CLOUD_BASE_URL=http://127.0.0.1:9
+ros2 topic hz /cmd_vel                   # 期望仍 ≈ 10 Hz
+```
+
+**判据**：
+
+- 服务在线时 `/cloud_request` 频率：P1 ≈ 10 Hz、P2 ≈ 1 Hz、P3 随 R 变化且**在 \(R < R_{cloud}\) 的稀疏场景低于 0.1 Hz**；
+- 三条 JSON 合法性：合法返回能落成 `/cloud_setpoint`；缺字段、越界、`reason_tag` 非法三种全被拒且不发布；
+- 服务离线 10 分钟：`/cmd_vel` 频率不掉、节点不崩、`timeout` 单调增长；
+- `reply_age_ms` 有值且 P1 下明显大于 P2（P1 的队列更深）。
 
 ---
 
