@@ -69,6 +69,7 @@ public:
     const auto k_psi = declare_from_yaml<double>(yaml, "k_psi");
     const auto wz_min_turn = declare_from_yaml<double>(yaml, "wz_min_turn");
     const auto v_y_max = declare_from_yaml<double>(yaml, "v_y_max");
+    const auto side_hysteresis = declare_from_yaml<double>(yaml, "side_hysteresis");
     const auto w_d = declare_from_yaml<double>(yaml, "w_d");
     const auto w_v = declare_from_yaml<double>(yaml, "w_v");
     const auto w_e = declare_from_yaml<double>(yaml, "w_e");
@@ -107,6 +108,7 @@ public:
     RCLCPP_INFO(get_logger(), "k_psi=%.6g", k_psi);
     RCLCPP_INFO(get_logger(), "wz_min_turn=%.6g", wz_min_turn);
     RCLCPP_INFO(get_logger(), "v_y_max=%.6g", v_y_max);
+    RCLCPP_INFO(get_logger(), "side_hysteresis=%.6g", side_hysteresis);
     RCLCPP_INFO(get_logger(), "w_d=%.6g", w_d);
     RCLCPP_INFO(get_logger(), "w_v=%.6g", w_v);
     RCLCPP_INFO(get_logger(), "w_e=%.6g", w_e);
@@ -134,7 +136,8 @@ public:
       throw std::runtime_error("failed to enable use_sim_time: " + sim_time_result.reason);
     }
 
-    policy_ = std::make_unique<ApfPolicy>(k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max);
+    policy_ = std::make_unique<ApfPolicy>(
+      k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max, side_hysteresis);
     cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
     state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/avoidance_state", 10);
     cloud_admit_pub_ = create_publisher<std_msgs::msg::Bool>("/cloud_admit", 10);

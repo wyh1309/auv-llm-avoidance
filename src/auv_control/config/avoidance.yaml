@@ -15,6 +15,7 @@ d0: 1.3               # m, equals d_safe on purpose
 k_psi: 0.5            # 1/s, 30 deg bearing gives 0.26 rad/s
 wz_min_turn: 0.1      # rad/s, tie-break when the obstacle is dead ahead
 v_y_max: 0.10         # m/s, raise to 0.15 only if the vy step test shows t_s > 0.5 s
+side_hysteresis: 0.10  # m, switch avoidance side only when the other side is 0.10 m cleaner
 
 # Gate weights, each term saturated at 1.
 w_d: 1.0
