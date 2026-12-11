@@ -14,6 +14,13 @@ struct Pose2D
 class ApfPolicy
 {
 public:
+  struct Output
+  {
+    // Absolute body-frame commands. The current skeleton deliberately returns zero.
+    std::array<double, 3> command;
+    bool active;
+  };
+
   ApfPolicy(
     double k_r, double d0, double k_psi, double wz_min_turn,
     double v_y_max, double wz_max, double side_hysteresis)
@@ -21,7 +28,7 @@ public:
     v_y_max_(v_y_max), wz_max_(wz_max), side_hysteresis_(side_hysteresis)
   {}
 
-  std::array<double, 3> compute(
+  Output compute(
     const Pose2D & pose, const std::vector<double> & scan,
     bool has_valid_returns, double d_min, double d_front, double beta, double v_r,
     double dt, double R) const
@@ -35,7 +42,7 @@ public:
     (void)v_r;
     (void)dt;
     (void)R;
-    return {0.0, 0.0, 0.0};
+    return {{0.0, 0.0, 0.0}, has_valid_returns && d_min < d0_};
   }
 
 private:

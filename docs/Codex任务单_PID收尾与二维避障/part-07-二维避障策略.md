@@ -243,6 +243,9 @@ wz     = sat(-k_psi * β + tie_break, +/- wz_max)
 无有效回波 或 d_min >= d0:
     透传（v_par = v_goal_par, v_perp = v_goal_y, wz = goal.angular.z）
     d_min = 10 m 只是哨兵值，不得用它反推 β。
+    策略输出为绝对三路命令，active = false。
+有效回波 且 d_min < d0:
+    active = true；L1 接管 v_par、v_perp、wz，策略输出为绝对三路命令，不与 goal 叠加。
 |β| >= 5°:
     side = -sign(β)
 |β| < 5°（死区）:
@@ -284,7 +287,7 @@ wz     = sat(-k_psi * β + tie_break, +/- wz_max)
 
 **判据**：
 
-- `T = t_done − t_start`，到达时间 `7.4 s ± 0.4 s`（2.2 m / 0.3 m/s = 7.33 s，加速段约 0.17 s）；`SR` 记录超时前是否触发 `done`；路径长度 `L` 统计至 `done` 为止；
+- `t_start` 定义为首个满足 `|/goal_cmd_vel.linear.x| > 0` 的仿真时刻，`t_done` 定义为 `done` 日志对应的仿真时刻（或首次 `/goal_cmd_vel` 全零的时刻）；`T = t_done − t_start`，到达时间 `7.4 s ± 0.4 s`（2.2 m / 0.3 m/s = 7.33 s，加速段约 0.17 s）；`SR` 记录超时前是否触发 `done`；路径长度 `L` 统计至 `done` 为止；
 - `done` 在距离首次进入 `goal_tol` 时触发且只触发一次；最终静止距离只记日志、不设门槛。基准记录为净位移 0.037 m、最大前移 0.108 m（`logs/t10c_zero_round/run3/Z/z.csv` 的 `vx_zero` 段）；
 - `wz` 全程不超 0.3 rad/s，`vx` 不超 0.3；
 - `done` 之后 `/goal_cmd_vel` 三个分量全为 0 并保持；

@@ -234,15 +234,21 @@ private:
     const double dt = std::max(0.0, (tick - last_tick_).seconds());
     last_tick_ = tick;
 
-    std::array<double, 3> correction{0.0, 0.0, 0.0};
     if (have_goal_) {
-      correction = policy_->compute(
+      const auto policy_output = policy_->compute(
         pose_, scan_, has_valid_returns_, d_min_, d_front_, 0.0, v_r_, dt, 0.0);
       geometry_msgs::msg::Twist output = latest_goal_;
-      output.linear.x = std::min(latest_goal_.linear.x,
-        latest_goal_.linear.x + correction[0]);
-      output.linear.y += correction[1];
-      output.angular.z += correction[2];
+      if (policy_output.active) {
+        // Near a valid obstacle, L1 owns all three body-frame command channels.
+        output.linear.x = std::min(latest_goal_.linear.x, policy_output.command[0]);
+        output.linear.y = policy_output.command[1];
+        output.angular.z = policy_output.command[2];
+      } else {
+        // No valid close return: preserve the outer goal command exactly.
+        output.linear.x = latest_goal_.linear.x;
+        output.linear.y = latest_goal_.linear.y;
+        output.angular.z = latest_goal_.angular.z;
+      }
       cmd_pub_->publish(output);
     }
 
