@@ -149,6 +149,7 @@ d0: 1.3               # m, equals d_safe on purpose
 k_psi: 0.5            # 1/s, 30 deg bearing gives 0.26 rad/s
 wz_min_turn: 0.1      # rad/s, tie-break when the obstacle is dead ahead
 v_y_max: 0.10         # m/s, raise to 0.15 only if the vy step test shows t_s > 0.5 s
+side_hysteresis: 0.10  # m, switch avoidance side only when the other side is 0.10 m cleaner
 
 # Gate weights, each term saturated at 1.
 w_d: 1.0
@@ -222,6 +223,9 @@ ros2 topic echo /avoidance_state --once
 # 输入：/goal_cmd_vel（机体系） /scan /odom
 # 每拍先算：d_min、d_front（±25° 扇区）、β（最近障碍的机体系方位，经 TF）、v_r
 
+# v_r = -(d_min[k] - d_min[k-1]) / dt，接近为正；首帧或任一帧无有效回波时 v_r = 0。
+# 建议 clamp 到 [0, 1.0] 只作脏数据防护；两处消费端已有上界，不作为判据。
+
 # 1 纵向：只取小，不加斥力
 v_par  = min(v_goal_par, max(v_slow, v_max * (1 - R / R_hi)))
 k_stop = clamp((d_front - 0.25) / 0.10, 0, 1)
@@ -229,16 +233,27 @@ v_par  = v_par * k_stop
 
 # 2 横向：斥力的侧向投影，次要通道
 #    [·]+ 必须在最内层：d_min >= d0 时斥力为零，不能变成朝障碍推
-v_perp = sat(-k_r * max(0, 1/d_min - 1/d0) * (1 + max(0, v_r)/v_ref) * side, +/- v_y_max)
+v_perp = clamp(+k_r * max(0, 1/d_min - 1/d0) * (1 + max(0,v_r)/v_ref) * side, ±v_y_max)
+# side 是规避方向（+1 左/+y/+wz），不是障碍所在侧。
 
 # 3 转向：主要通道
 wz     = sat(-k_psi * β + tie_break, +/- wz_max)
-tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一侧，
-           给 0.1 rad/s 的固定转向，符号朝该侧
+# side 状态机（统一处理方向选择与死区滞回）
+有效回波 = 有限且落在 [range_min, range_max]；Infinity、NaN、超量程都不参与。
+无有效回波 或 d_min >= d0:
+    透传（v_par = v_goal_par, v_perp = v_goal_y, wz = goal.angular.z）
+    d_min = 10 m 只是哨兵值，不得用它反推 β。
+|β| >= 5°:
+    side = -sign(β)
+|β| < 5°（死区）:
+    首帧或 |d_left - d_right| < 0.01 时 side = +1（左）
+    否则保持当前 side；仅当 d_other > d_this + side_hysteresis 时才翻转。
+
+# d_left / d_right 是左 [+10°, +80°]（i∈190..260）/右 [−80°, −10°]（i∈100..170）
+# 扇区内有效回波的最小值；扇区内无有效回波时，仅为这项左右比较取 range_max。
 ```
 
-- **`[·]+` 是必须的，不是风格问题**：`d_min ≥ d0` 时 `(1/d_min − 1/d0)` 为负，乘 `−k_r` 后变成朝障碍方向的推力；空世界里 `d_min = 10 m` 会输出恒定的 ±`v_y_max` 横移。这是 2026-12-11 Claude 指出并修正的。
-- **`side` 带 0.1 m 滞回**：`side = sign(β)` 只在"另一侧 `d_min` 比当前侧小 0.1 m 以上"时才翻转。对称直通道里左右墙等距，10 Hz 噪声会让 `sign(β)` 每拍翻转，横移在 ±0.10 之间抖；滞回把它压成一段一段的连续横移。翻转次数仍要记录，用来判断滞回是否够。
+- **正部截断与无回波透传**：`max(0, 1/d_min − 1/d0)` 保证 `d_min ≥ d0` 时斥力为零；无有效回波或距离达到 `d0` 时走状态机透传，不从 `d_min=10 m` 哨兵值推算障碍方位。
 
 - `d_front` 取前向扇区 ±25° 内的最小距离，**不用全局 `d_min`**：走廊里最近的是墙（0.4 m），用全局会误停；±25° 在走廊里读到的是 `0.4/sin25°=0.95 m`，不会触发。
 - `v_slow` 这个下限只在 `d_front ≥ 0.35 m` 时成立，低于它按 `k_stop` 线性收到 0。
@@ -259,6 +274,7 @@ tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一�
 - 参数：`goal_x`、`goal_y`、`cruise_speed`（默认 0.3）、`goal_tol`（0.3 m）、`k_yaw`（1.0 s⁻¹）、`wz_max_task`（0.3 rad/s）。
 - 订阅 `/odom`；发布 `/goal_cmd_vel`（`geometry_msgs/Twist`，**机体系**）。
 - `psi_goal = atan2(goal_y − y, goal_x − x)`，`e_psi = wrap(psi_goal − psi)`；
+- `psi` 必须由 `/odom` 姿态四元数实测 yaw 得到，不得假设初始 yaw 为 0；
 - `vx = cruise_speed · max(cos(e_psi), 0)`，`vy = 0`，`wz = clamp(k_yaw · e_psi, ±wz_max_task)`；
 - 到点距离 < `goal_tol` 时发布全零并置 `done`（日志里落一次）。
 
@@ -268,10 +284,13 @@ tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一�
 
 **判据**：
 
-- 到达时间 8.3 s ± 0.5 s（2.5 m / 0.3 m/s），终距 < 0.3 m；
+- `T = t_done − t_start`，到达时间 `7.4 s ± 0.4 s`（2.2 m / 0.3 m/s = 7.33 s，加速段约 0.17 s）；`SR` 记录超时前是否触发 `done`；路径长度 `L` 统计至 `done` 为止；
+- `done` 在距离首次进入 `goal_tol` 时触发且只触发一次；最终静止距离只记日志、不设门槛。基准记录为净位移 0.037 m、最大前移 0.108 m（`logs/t10c_zero_round/run3/Z/z.csv` 的 `vx_zero` 段）；
 - `wz` 全程不超 0.3 rad/s，`vx` 不超 0.3；
 - `done` 之后 `/goal_cmd_vel` 三个分量全为 0 并保持；
 - 60 s 内不震荡（`wz` 符号翻转 < 5 次）。
+
+**第 0 步验收（只验计算逻辑）**：启动 `auv_underwater`，`enable_controller:=false`；`/odom` 由 Gazebo `OdometryPublisher` 提供，`e_psi` 必须用 `/odom` 实测 yaw 计算。分别用 goal `(2.5, 0)`、`(0, 2.5)`、`(0.2, 0)` 验证方向、限幅与 done；每个 case 都重启一次 `goal_commander` 节点。
 
 **与云端的关系**：`/cloud_setpoint` 由避障节点在 `v_par` 之前接收（T19R 才接真服务）。链路固定为
 
@@ -291,9 +310,11 @@ goal_commander -> /goal_cmd_vel -> auv_local_avoider (L1 + 门控) -> /cmd_vel -
 
 **改动**：实现 `ApfPolicy`，输出三路 `(v_par, v_perp, wz)`，合成规则照上文"三路输出与合成"的代码块，不要自行改写。
 
-- 斥力 `k_r(1/d_min − 1/d0)`，`d_min < d0` 时生效，方向取最近障碍的机体系方位 `β` 的反侧；
+**启动断言（第 2 步）**：节点启动时要求 `/scan` 的 `ranges.size() == 360`、`|angle_increment − π/180| < 1e-6`、`|angle_min + π| < 1e-6`；任一不满足即拒绝启动。
+
+- 斥力为 `k_r * max(0, 1/d_min − 1/d0)`，`d_min < d0` 时生效，侧向符号由下方统一状态机给出的规避方向 `side` 决定；
 - 接近速度项：乘 `(1 + max(0, v_r)/v_ref)`，迎面提前加大、远离减弱，不单独成项；
-- 转向 `wz = sat(-k_psi·β, ±wz_max)`，正前方 5° 死区内用 `wz_min_turn` 按左右净空择向；
+- 转向连续项为 `sat(-k_psi·β, ±wz_max)`；`side` 的 5° 死区、左右净空选择与 0.10 m 滞回统一按上方状态机处理；
 - **没有引力项、没有 GNRON、没有 `distance_to_goal` 依赖**。
 
 **参数取值（2026-12-11 定，用户可改）**：`k_r = 0.15 m²/s`（解析推导：令 `d=0.69 m`、`d0=1.3 m`、`v_r=0` 时 `v_perp` 恰为 `v_y_max=0.10`，即 `0.10/(1/0.69−1/1.3)=0.147`，取 0.15）、`d0 = 1.3 m`（取 `d_safe`，让 L1 与 R 在同一距离开始动作）、`k_psi = 0.5 s⁻¹`（30° 方位给 0.26 rad/s）、`wz_min_turn = 0.1 rad/s`（人工给定，无解析依据）。`k_a` 与 GNRON 缩放指数随引力项一并取消。
@@ -305,6 +326,7 @@ goal_commander -> /goal_cmd_vel -> auv_local_avoider (L1 + 门控) -> /cmd_vel -
 - L1 能绕过单障碍并继续沿 `v_goal` 前进 3 m 以上，不与障碍接触；窄通道允许慢但要能走通，失败时记录停滞点坐标与 `d_min`。
 - 同一个 seed 连跑两次，轨迹逐点差 < 1 cm（仿真确定性自检）。
 - `/avoidance_state` 的 `d_min` 在单障碍场景为 **1.13 ± 0.05 m**：障碍中心 1.5 m − 传感器前移 0.22 m − 障碍半径 0.15 m = 1.13，实测再带约 +1% 的比例偏差（`reports/t11_scan_convention.md` 的拟合 `a = 1.009`）。写成 1.28 或 1.5 都是把口径搞错了。
+- 第 3 步记录 side 翻转次数、左右扇区分别的 `d_min`、以及 `done` 后最终静止距离；最终静止距离只记录，不判定。
 
 **判据前提（2026-12-08 更新，`d_safe=1.3` 已定）**：`d_min` 是传感器原点到障碍表面的距离。1.2 m 通道中线 \(d=0.6\)、\(R_d=0.538w_d\)，已进慢档。**0.8 m 变体不建**：1.2 m 就够演出慢档与云拒绝，更窄只是把裕度再压 0.09 m（仿真接触时传感器读数 0.21 m，仅高于盲区 0.01 m），多一天建模换不到新结论；0.692 只在换算里留作对照。旧注记里的 0.48 是减掉艇体半径后的净空，与 R 的口径不一致，已作废。
 
