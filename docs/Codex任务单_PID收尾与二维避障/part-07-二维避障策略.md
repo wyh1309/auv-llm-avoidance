@@ -228,13 +228,17 @@ k_stop = clamp((d_front - 0.25) / 0.10, 0, 1)
 v_par  = v_par * k_stop
 
 # 2 横向：斥力的侧向投影，次要通道
-v_perp = sat(-k_r * (1/d_min - 1/d0) * (1 + max(0, v_r)/v_ref) * sign(β), +/- v_y_max)
+#    [·]+ 必须在最内层：d_min >= d0 时斥力为零，不能变成朝障碍推
+v_perp = sat(-k_r * max(0, 1/d_min - 1/d0) * (1 + max(0, v_r)/v_ref) * side, +/- v_y_max)
 
 # 3 转向：主要通道
 wz     = sat(-k_psi * β + tie_break, +/- wz_max)
 tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一侧，
            给 0.1 rad/s 的固定转向，符号朝该侧
 ```
+
+- **`[·]+` 是必须的，不是风格问题**：`d_min ≥ d0` 时 `(1/d_min − 1/d0)` 为负，乘 `−k_r` 后变成朝障碍方向的推力；空世界里 `d_min = 10 m` 会输出恒定的 ±`v_y_max` 横移。这是 2026-12-11 Claude 指出并修正的。
+- **`side` 带 0.1 m 滞回**：`side = sign(β)` 只在"另一侧 `d_min` 比当前侧小 0.1 m 以上"时才翻转。对称直通道里左右墙等距，10 Hz 噪声会让 `sign(β)` 每拍翻转，横移在 ±0.10 之间抖；滞回把它压成一段一段的连续横移。翻转次数仍要记录，用来判断滞回是否够。
 
 - `d_front` 取前向扇区 ±25° 内的最小距离，**不用全局 `d_min`**：走廊里最近的是墙（0.4 m），用全局会误停；±25° 在走廊里读到的是 `0.4/sin25°=0.95 m`，不会触发。
 - `v_slow` 这个下限只在 `d_front ≥ 0.35 m` 时成立，低于它按 `k_stop` 线性收到 0。
@@ -243,6 +247,39 @@ tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一�
 - **禁止矢量相加**：引力与斥力相加会互相抵消。这里的纵向是"取小"，横向与转向是独立通道，三者不合并成一个向量。
 
 **`e` 的定义（门控第三项用）**：`e = atan2(v_goal_y, v_goal_x)`，即 `/goal_cmd_vel` 方向相对机体 x 轴的偏角，`|v_goal| < 0.05 m/s` 时取 0。**不引入 `/goal_pose`**，不对"目标点方位"算误差——仓库里没有 goal pose 发布者，也不需要它。
+
+---
+
+### T11c goal_commander 任务层（2026-12-11 新增，T12 的前置）
+
+**为什么必须加**：全仓库没有任何节点发布 `/goal_cmd_vel`。删掉引力项之后 L1 只做修正、不产生前进方向，主速度全靠这个话题；没有它，B 批 30 个随机布局的 `SR` / `L` / `T` 三个指标没有定义，云端的建议也没有服务对象。这不是为演示造基础设施，是实现 T11 契约里本来就写着的"来自外层目标"。
+
+**改动**：新增 `src/auv_control/scripts/goal_commander.py`，节点名 `goal_commander`，10 Hz。Python 足够，不上 C++。
+
+- 参数：`goal_x`、`goal_y`、`cruise_speed`（默认 0.3）、`goal_tol`（0.3 m）、`k_yaw`（1.0 s⁻¹）、`wz_max_task`（0.3 rad/s）。
+- 订阅 `/odom`；发布 `/goal_cmd_vel`（`geometry_msgs/Twist`，**机体系**）。
+- `psi_goal = atan2(goal_y − y, goal_x − x)`，`e_psi = wrap(psi_goal − psi)`；
+- `vx = cruise_speed · max(cos(e_psi), 0)`，`vy = 0`，`wz = clamp(k_yaw · e_psi, ±wz_max_task)`；
+- 到点距离 < `goal_tol` 时发布全零并置 `done`（日志里落一次）。
+
+**这是任务层，不是避障层**：不进论文的贡献叙述，论文里一句话带过——"the goal is given as a waypoint and tracked by a proportional heading law"。
+
+**验收**：`world_name:=auv_underwater`、无控制器扰动时，从 `(0,0)` 到 `(2.5, 0)`。
+
+**判据**：
+
+- 到达时间 8.3 s ± 0.5 s（2.5 m / 0.3 m/s），终距 < 0.3 m；
+- `wz` 全程不超 0.3 rad/s，`vx` 不超 0.3；
+- `done` 之后 `/goal_cmd_vel` 三个分量全为 0 并保持；
+- 60 s 内不震荡（`wz` 符号翻转 < 5 次）。
+
+**与云端的关系**：`/cloud_setpoint` 由避障节点在 `v_par` 之前接收（T19R 才接真服务）。链路固定为
+
+```text
+goal_commander -> /goal_cmd_vel -> auv_local_avoider (L1 + 门控) -> /cmd_vel -> controller
+```
+
+**L1 永远是最后一道**，云端建议只在 L1 之前替换标称速度，不得绕开安全钳位。
 
 ---
 
@@ -261,7 +298,7 @@ tie_break: 仅当 |β| < 5° 时生效，取左右扇区中 d_min 更大的一�
 
 **参数取值（2026-12-11 定，用户可改）**：`k_r = 0.15 m²/s`（解析推导：令 `d=0.69 m`、`d0=1.3 m`、`v_r=0` 时 `v_perp` 恰为 `v_y_max=0.10`，即 `0.10/(1/0.69−1/1.3)=0.147`，取 0.15）、`d0 = 1.3 m`（取 `d_safe`，让 L1 与 R 在同一距离开始动作）、`k_psi = 0.5 s⁻¹`（30° 方位给 0.26 rad/s）、`wz_min_turn = 0.1 rad/s`（人工给定，无解析依据）。`k_a` 与 GNRON 缩放指数随引力项一并取消。
 
-**验收**（场景用 T10b 的 `auv_scene_obstacle`，另加 `auv_scene_channel`）：`/goal_cmd_vel` 指向正前方、障碍在 1.5 m 正前方，目标点设在障碍后方 3 m（由 `v_goal` 方向隐含，不需要 `/goal_pose` 话题）。
+**验收**（场景用 T10b 的 `auv_scene_obstacle`，另加 `auv_scene_channel`）：`goal_commander` 的 goal 设在正前方 4.5 m（障碍中心在 1.5 m，即目标在障碍后方 3 m），`cruise_speed 0.3`。不需要 `/goal_pose` 话题。
 
 **判据**：
 
