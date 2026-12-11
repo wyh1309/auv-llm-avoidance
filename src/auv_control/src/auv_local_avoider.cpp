@@ -1,0 +1,262 @@
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <geometry_msgs/msg/twist.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/laser_scan.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
+#include <yaml-cpp/yaml.h>
+
+#include "auv_control/avoidance_policy.hpp"
+
+namespace
+{
+constexpr double kPi = 3.14159265358979323846;
+constexpr double kFrontHalfAngle = 25.0 * kPi / 180.0;
+
+template<typename T>
+T required_value(const YAML::Node & root, const std::string & key)
+{
+  const auto value = root[key];
+  if (!value || value.IsNull()) {
+    throw std::runtime_error("avoidance.yaml is missing required key: " + key);
+  }
+  try {
+    return value.as<T>();
+  } catch (const YAML::Exception & error) {
+    throw std::runtime_error(
+            "invalid avoidance.yaml value for " + key + ": " + error.what());
+  }
+}
+
+std::string avoidance_config_path()
+{
+  return ament_index_cpp::get_package_share_directory("auv_control") +
+         "/config/avoidance.yaml";
+}
+}  // namespace
+
+class AuvLocalAvoider final : public rclcpp::Node
+{
+public:
+  AuvLocalAvoider()
+  : Node("auv_local_avoider")
+  {
+    const auto config_path = avoidance_config_path();
+    const auto yaml = YAML::LoadFile(config_path);
+    if (!yaml.IsMap()) {
+      throw std::runtime_error("avoidance.yaml must contain a top-level mapping");
+    }
+
+    const auto cloud_policy = declare_from_yaml<std::string>(yaml, "cloud_policy");
+    const auto v_max = declare_from_yaml<double>(yaml, "v_max");
+    const auto wz_max = declare_from_yaml<double>(yaml, "wz_max");
+    const auto v_slow = declare_from_yaml<double>(yaml, "v_slow");
+    const auto d_safe = declare_from_yaml<double>(yaml, "d_safe");
+    const auto scan_frame = declare_from_yaml<std::string>(yaml, "scan_frame");
+    const auto approach_term = declare_from_yaml<bool>(yaml, "approach_term");
+    const auto k_r = declare_from_yaml<double>(yaml, "k_r");
+    const auto d0 = declare_from_yaml<double>(yaml, "d0");
+    const auto k_psi = declare_from_yaml<double>(yaml, "k_psi");
+    const auto wz_min_turn = declare_from_yaml<double>(yaml, "wz_min_turn");
+    const auto v_y_max = declare_from_yaml<double>(yaml, "v_y_max");
+    const auto w_d = declare_from_yaml<double>(yaml, "w_d");
+    const auto w_v = declare_from_yaml<double>(yaml, "w_v");
+    const auto w_e = declare_from_yaml<double>(yaml, "w_e");
+    const auto v_ref = declare_from_yaml<double>(yaml, "v_ref");
+    const auto e_ref = declare_from_yaml<double>(yaml, "e_ref");
+    const auto r_cloud = declare_from_yaml<double>(yaml, "R_cloud");
+    const auto r_lo = declare_from_yaml<double>(yaml, "R_lo");
+    const auto r_hi = declare_from_yaml<double>(yaml, "R_hi");
+    const auto tau_dwell = declare_from_yaml<double>(yaml, "tau_dwell");
+    const auto kappa = declare_from_yaml<double>(yaml, "kappa");
+    const auto sigma0 = declare_from_yaml<double>(yaml, "sigma0");
+    const auto gamma = declare_from_yaml<double>(yaml, "gamma");
+    const auto poll_period_p1 = declare_from_yaml<double>(yaml, "poll_period_p1");
+    const auto poll_period_p2 = declare_from_yaml<double>(yaml, "poll_period_p2");
+    const auto cloud_timeout_s = declare_from_yaml<double>(yaml, "cloud_timeout_s");
+    const auto latest_reply_only = declare_from_yaml<bool>(yaml, "latest_reply_only");
+    const auto max_inflight = declare_from_yaml<int>(yaml, "max_inflight");
+    const auto noise_gate_pct = declare_from_yaml<int>(yaml, "noise_gate_pct");
+
+    if (cloud_policy != "P0" && cloud_policy != "P1" &&
+      cloud_policy != "P2" && cloud_policy != "P3")
+    {
+      throw std::runtime_error("cloud_policy must be one of P0, P1, P2, P3");
+    }
+
+    RCLCPP_INFO(get_logger(), "Loaded avoidance configuration from %s", config_path.c_str());
+    RCLCPP_INFO(get_logger(), "cloud_policy=%s", cloud_policy.c_str());
+    RCLCPP_INFO(get_logger(), "v_max=%.6g", v_max);
+    RCLCPP_INFO(get_logger(), "wz_max=%.6g", wz_max);
+    RCLCPP_INFO(get_logger(), "v_slow=%.6g", v_slow);
+    RCLCPP_INFO(get_logger(), "d_safe=%.6g", d_safe);
+    RCLCPP_INFO(get_logger(), "scan_frame=%s", scan_frame.c_str());
+    RCLCPP_INFO(get_logger(), "approach_term=%s", approach_term ? "true" : "false");
+    RCLCPP_INFO(get_logger(), "k_r=%.6g", k_r);
+    RCLCPP_INFO(get_logger(), "d0=%.6g", d0);
+    RCLCPP_INFO(get_logger(), "k_psi=%.6g", k_psi);
+    RCLCPP_INFO(get_logger(), "wz_min_turn=%.6g", wz_min_turn);
+    RCLCPP_INFO(get_logger(), "v_y_max=%.6g", v_y_max);
+    RCLCPP_INFO(get_logger(), "w_d=%.6g", w_d);
+    RCLCPP_INFO(get_logger(), "w_v=%.6g", w_v);
+    RCLCPP_INFO(get_logger(), "w_e=%.6g", w_e);
+    RCLCPP_INFO(get_logger(), "v_ref=%.6g", v_ref);
+    RCLCPP_INFO(get_logger(), "e_ref=%.6g", e_ref);
+    RCLCPP_INFO(get_logger(), "R_cloud=%.6g", r_cloud);
+    RCLCPP_INFO(get_logger(), "R_lo=%.6g", r_lo);
+    RCLCPP_INFO(get_logger(), "R_hi=%.6g", r_hi);
+    RCLCPP_INFO(get_logger(), "tau_dwell=%.6g", tau_dwell);
+    RCLCPP_INFO(get_logger(), "kappa=%.6g", kappa);
+    RCLCPP_INFO(get_logger(), "sigma0=%.6g", sigma0);
+    RCLCPP_INFO(get_logger(), "gamma=%.6g", gamma);
+    RCLCPP_INFO(get_logger(), "poll_period_p1=%.6g", poll_period_p1);
+    RCLCPP_INFO(get_logger(), "poll_period_p2=%.6g", poll_period_p2);
+    RCLCPP_INFO(get_logger(), "cloud_timeout_s=%.6g", cloud_timeout_s);
+    RCLCPP_INFO(get_logger(), "latest_reply_only=%s", latest_reply_only ? "true" : "false");
+    RCLCPP_INFO(get_logger(), "max_inflight=%d", max_inflight);
+    RCLCPP_INFO(get_logger(), "noise_gate_pct=%d", noise_gate_pct);
+    RCLCPP_INFO(
+      get_logger(),
+      "gate/cloud parameters loaded for consistency; consumed by later T15/T19R work");
+
+    const auto sim_time_result = set_parameter(rclcpp::Parameter("use_sim_time", true));
+    if (!sim_time_result.successful) {
+      throw std::runtime_error("failed to enable use_sim_time: " + sim_time_result.reason);
+    }
+
+    policy_ = std::make_unique<ApfPolicy>(k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max);
+    cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
+    state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/avoidance_state", 10);
+    cloud_admit_pub_ = create_publisher<std_msgs::msg::Bool>("/cloud_admit", 10);
+    odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
+      "/odom", 10,
+      std::bind(&AuvLocalAvoider::on_odom, this, std::placeholders::_1));
+    scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
+      "/scan", 10,
+      std::bind(&AuvLocalAvoider::on_scan, this, std::placeholders::_1));
+    goal_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+      "/goal_cmd_vel", 10,
+      std::bind(&AuvLocalAvoider::on_goal, this, std::placeholders::_1));
+
+    last_tick_ = now();
+    timer_ = rclcpp::create_timer(
+      this, get_clock(), rclcpp::Duration::from_seconds(0.1),
+      std::bind(&AuvLocalAvoider::on_timer, this));
+    RCLCPP_INFO(get_logger(), "L1 skeleton ready at 10 Hz using simulation time");
+  }
+
+private:
+  template<typename T>
+  T declare_from_yaml(const YAML::Node & yaml, const std::string & key)
+  {
+    return declare_parameter<T>(key, required_value<T>(yaml, key));
+  }
+
+  void on_odom(const nav_msgs::msg::Odometry::SharedPtr msg)
+  {
+    pose_.x = msg->pose.pose.position.x;
+    pose_.y = msg->pose.pose.position.y;
+    const auto & q = msg->pose.pose.orientation;
+    pose_.yaw = std::atan2(
+      2.0 * (q.w * q.z + q.x * q.y),
+      1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+    v_r_ = std::hypot(msg->twist.twist.linear.x, msg->twist.twist.linear.y);
+  }
+
+  void on_scan(const sensor_msgs::msg::LaserScan::SharedPtr msg)
+  {
+    scan_.resize(msg->ranges.size());
+    scan_range_max_ = msg->range_max;
+    d_min_ = scan_range_max_;
+    d_front_ = scan_range_max_;
+    for (std::size_t i = 0; i < scan_.size(); ++i) {
+      const auto raw = msg->ranges[i];
+      const double range = std::isfinite(raw) ?
+        std::clamp(static_cast<double>(raw),
+          static_cast<double>(msg->range_min), static_cast<double>(msg->range_max)) :
+        static_cast<double>(msg->range_max);
+      scan_[i] = range;
+      d_min_ = std::min(d_min_, range);
+      const double angle = std::remainder(
+        static_cast<double>(msg->angle_min) +
+        static_cast<double>(i) * msg->angle_increment, 2.0 * kPi);
+      if (std::abs(angle) <= kFrontHalfAngle) {
+        d_front_ = std::min(d_front_, range);
+      }
+    }
+  }
+
+  void on_goal(const geometry_msgs::msg::Twist::SharedPtr msg)
+  {
+    latest_goal_ = *msg;
+    have_goal_ = true;
+  }
+
+  void on_timer()
+  {
+    const auto tick = now();
+    const double dt = std::max(0.0, (tick - last_tick_).seconds());
+    last_tick_ = tick;
+
+    std::array<double, 3> correction{0.0, 0.0, 0.0};
+    if (have_goal_) {
+      correction = policy_->compute(
+        pose_, scan_, d_min_, d_front_, 0.0, v_r_, dt, 0.0);
+    }
+    geometry_msgs::msg::Twist output = have_goal_ ? latest_goal_ : geometry_msgs::msg::Twist{};
+    output.linear.x += correction[0];
+    output.linear.y += correction[1];
+    output.angular.z += correction[2];
+    cmd_pub_->publish(output);
+
+    std_msgs::msg::Bool cloud_admit;
+    cloud_admit.data = false;
+    cloud_admit_pub_->publish(cloud_admit);
+
+    std_msgs::msg::Float64MultiArray state;
+    state.data = {0.0, 0.0, d_min_, 0.0, 0.0, d_front_};
+    state_pub_->publish(state);
+  }
+
+  std::unique_ptr<ApfPolicy> policy_;
+  rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr state_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr cloud_admit_pub_;
+  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr goal_sub_;
+  rclcpp::TimerBase::SharedPtr timer_;
+  Pose2D pose_{0.0, 0.0, 0.0};
+  geometry_msgs::msg::Twist latest_goal_;
+  std::vector<double> scan_;
+  double scan_range_max_{10.0};
+  double d_min_{10.0};
+  double d_front_{10.0};
+  double v_r_{0.0};
+  rclcpp::Time last_tick_{0, 0, RCL_ROS_TIME};
+  bool have_goal_{false};
+};
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  try {
+    rclcpp::spin(std::make_shared<AuvLocalAvoider>());
+  } catch (const std::exception & error) {
+    RCLCPP_FATAL(rclcpp::get_logger("auv_local_avoider"), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
+  rclcpp::shutdown();
+  return 0;
+}
