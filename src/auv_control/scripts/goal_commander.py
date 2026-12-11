@@ -87,7 +87,7 @@ def main(args=None):
         node = GoalCommander()
         rclpy.spin(node)
     except (ValueError, TypeError) as error:
-        rclpy.get_logger('goal_commander').fatal(str(error))
+        rclpy.logging.get_logger('goal_commander').fatal(str(error))
         return 2
     finally:
         if node is not None:

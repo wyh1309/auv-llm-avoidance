@@ -23,11 +23,12 @@ public:
 
   std::array<double, 3> compute(
     const Pose2D & pose, const std::vector<double> & scan,
-    double d_min, double d_front, double beta, double v_r,
+    bool has_valid_returns, double d_min, double d_front, double beta, double v_r,
     double dt, double R) const
   {
     (void)pose;
     (void)scan;
+    (void)has_valid_returns;
     (void)d_min;
     (void)d_front;
     (void)beta;

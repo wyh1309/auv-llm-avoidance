@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -173,7 +174,6 @@ private:
     pose_.yaw = std::atan2(
       2.0 * (q.w * q.z + q.x * q.y),
       1.0 - 2.0 * (q.y * q.y + q.z * q.z));
-    v_r_ = std::hypot(msg->twist.twist.linear.x, msg->twist.twist.linear.y);
   }
 
   void on_scan(const sensor_msgs::msg::LaserScan::SharedPtr msg)
@@ -182,13 +182,19 @@ private:
     scan_range_max_ = msg->range_max;
     d_min_ = scan_range_max_;
     d_front_ = scan_range_max_;
+    has_valid_returns_ = false;
     for (std::size_t i = 0; i < scan_.size(); ++i) {
       const auto raw = msg->ranges[i];
-      const double range = std::isfinite(raw) ?
-        std::clamp(static_cast<double>(raw),
-          static_cast<double>(msg->range_min), static_cast<double>(msg->range_max)) :
-        static_cast<double>(msg->range_max);
+      const bool valid = std::isfinite(raw) &&
+        raw >= msg->range_min && raw <= msg->range_max;
+      if (!valid) {
+        scan_[i] = std::numeric_limits<double>::infinity();
+        continue;
+      }
+
+      const double range = static_cast<double>(raw);
       scan_[i] = range;
+      has_valid_returns_ = true;
       d_min_ = std::min(d_min_, range);
       const double angle = std::remainder(
         static_cast<double>(msg->angle_min) +
@@ -197,6 +203,23 @@ private:
         d_front_ = std::min(d_front_, range);
       }
     }
+
+    if (!has_valid_returns_) {
+      v_r_ = 0.0;
+      have_previous_valid_scan_ = false;
+      return;
+    }
+
+    const rclcpp::Time scan_time(msg->header.stamp, RCL_ROS_TIME);
+    if (!have_previous_valid_scan_) {
+      v_r_ = 0.0;
+    } else {
+      const double dt = (scan_time - previous_scan_time_).seconds();
+      v_r_ = dt > 0.0 ? -(d_min_ - previous_d_min_) / dt : 0.0;
+    }
+    previous_scan_time_ = scan_time;
+    previous_d_min_ = d_min_;
+    have_previous_valid_scan_ = true;
   }
 
   void on_goal(const geometry_msgs::msg::Twist::SharedPtr msg)
@@ -214,13 +237,14 @@ private:
     std::array<double, 3> correction{0.0, 0.0, 0.0};
     if (have_goal_) {
       correction = policy_->compute(
-        pose_, scan_, d_min_, d_front_, 0.0, v_r_, dt, 0.0);
+        pose_, scan_, has_valid_returns_, d_min_, d_front_, 0.0, v_r_, dt, 0.0);
+      geometry_msgs::msg::Twist output = latest_goal_;
+      output.linear.x = std::min(latest_goal_.linear.x,
+        latest_goal_.linear.x + correction[0]);
+      output.linear.y += correction[1];
+      output.angular.z += correction[2];
+      cmd_pub_->publish(output);
     }
-    geometry_msgs::msg::Twist output = have_goal_ ? latest_goal_ : geometry_msgs::msg::Twist{};
-    output.linear.x += correction[0];
-    output.linear.y += correction[1];
-    output.angular.z += correction[2];
-    cmd_pub_->publish(output);
 
     std_msgs::msg::Bool cloud_admit;
     cloud_admit.data = false;
@@ -242,11 +266,15 @@ private:
   Pose2D pose_{0.0, 0.0, 0.0};
   geometry_msgs::msg::Twist latest_goal_;
   std::vector<double> scan_;
+  bool has_valid_returns_{false};
   double scan_range_max_{10.0};
   double d_min_{10.0};
   double d_front_{10.0};
   double v_r_{0.0};
   rclcpp::Time last_tick_{0, 0, RCL_ROS_TIME};
+  rclcpp::Time previous_scan_time_{0, 0, RCL_ROS_TIME};
+  double previous_d_min_{10.0};
+  bool have_previous_valid_scan_{false};
   bool have_goal_{false};
 };
 
