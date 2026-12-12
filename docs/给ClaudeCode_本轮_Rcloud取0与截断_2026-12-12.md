@@ -61,4 +61,4 @@ C 批的 5 个稀疏布局同理，需要同样的起点净空。
 
 - 不新增参数、阈值、可调常数。
 - 不改 `fig_loop` / `fig_gate_tiers` 相关的任何东西。
-- 改动只在 `avoidance.yaml` 与门控实现的分数计算里，接口字段保持 `surge_vel / yaw_rate / depth_set / reason_tag`。
+- 改动只在 `avoidance.yaml` 与门控实现的分数计算里。接口字段以 T19R 那张单为准（三字段 `surge_vel / yaw_rate / reason_tag`），`depth_set` 在本轮删除，本单不要把它留下。

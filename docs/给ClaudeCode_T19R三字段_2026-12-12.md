@@ -101,6 +101,9 @@ colcon build                          # 期望干净
 grep -n 'depth_hold_m' src/auv_control/config/avoidance.yaml   # 期望有 -8.0
 ```
 
+> 论文侧已同步：`iros_template` 的 `f1d8ce1` 已把正文的 schema 改成三字段
+> `(surge_vel, yaw_rate, reason_tag)` 并删掉“深度目标”，不要再动论文。
+
 `cloud_client_node.py` 这一单**不用写**（T19R 实现另派）。如果它在别的分支已经存在，只需保证实现与三字段一致：`/cloud_setpoint.linear.z` 恒 0，多键计 `extra_key` 不发布。
 
 ## 5 交回时给三样
