@@ -9,7 +9,7 @@ depth_attitude_controller:
     depth_atmospheric_pressure: 101325.0
     # Net buoyancy remains unchanged; T0c replaces only hydrodynamics and force feedforward.
     net_buoyancy: 2.3544
-    desired_z: -2.0
+    desired_z: -8.0
     desired_roll: 0.0
     desired_pitch: 0.0
     desired_yaw: 0.0

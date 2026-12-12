@@ -127,7 +127,7 @@ thrusts *= scale;
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=false
 # 符号别搞反：控制器实际用的是 -net_buoyancy_，配平量是 −2.3544
 # 给正值等于把净浮力加倍，饱和测试的结果会被这条误导
 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
@@ -164,7 +164,7 @@ ros2 topic echo /thrust_saturation
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=true
 ros2 topic echo /controller_state   # 看 raw rate 与 filtered rate
 ```
 

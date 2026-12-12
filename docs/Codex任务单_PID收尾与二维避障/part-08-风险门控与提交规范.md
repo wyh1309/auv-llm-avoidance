@@ -76,7 +76,7 @@ colcon test --packages-select auv_control --ctest-args -R risk_gate
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater scenario:=moving spawn_z:=-3.0
+  world_name:=auv_underwater scenario:=moving spawn_z:=-8.0
 ```
 
 **判据**：三个世界都能通过 `scenario` 参数起；移动场景下障碍位置随时间变化（`ign topic -e` 或 `/scan` 序列能看出）；`tc netem` 三档条件能在 `channel` 场景上正确施加（用一次 ping 或 `/scan` 时间戳间隔核对实际时延），且 CSV 场景列与施加条件一致；场景参数与 `docs/week8/scenario_table.md` 完整版一致。
@@ -261,10 +261,10 @@ type 只用：`feat` / `fix` / `test` / `docs` / `chore`。**信息里不用逗�
 colcon build --symlink-install --packages-select auv_control auv_description
 git diff --check
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=false
 # 控制器冒烟：大部分卡改的都是控制器，只跑 false 挡不住回归
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true headless:=true
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=true headless:=true
 ```
 
 前三条能正常起、无报错、无 NaN 警告，第四条能起且 `/cmd_wrench` 有输出，才算可提交。

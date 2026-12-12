@@ -80,7 +80,7 @@
 ```bash
 # 终端 1：起世界，不启控制器
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=false
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=false
 
 # 终端 2：开环阶跃，逐档给力矩，每档 5 s 后自动停
 timeout 5 ros2 topic pub --rate 10 /cmd_wrench geometry_msgs/msg/Wrench \
@@ -161,7 +161,7 @@ timer_ = rclcpp::create_timer(this, get_clock(),
 ```bash
 # 终端 1
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true headless:=true
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=true headless:=true
 
 # 终端 2：等仿真起来再测
 ros2 topic hz /clock                      # 先确认有数据流，不是只有注册

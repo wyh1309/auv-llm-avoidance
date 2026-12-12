@@ -64,7 +64,7 @@
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_scene_obstacle spawn_z:=-3.0 enable_controller:=false
+  world_name:=auv_scene_obstacle spawn_z:=-8.0 enable_controller:=false
 ros2 topic echo /scan --once --field ranges
 ```
 
@@ -202,7 +202,7 @@ noise_gate_pct: 0
 
 ```bash
 ros2 launch auv_description gazebo_auv_fortress.launch.py \
-  world_name:=auv_underwater spawn_z:=-3.0 enable_controller:=true
+  world_name:=auv_underwater spawn_z:=-8.0 enable_controller:=true
 ros2 run auv_control auv_local_avoider --ros-args -p cloud_policy:=P0
 ros2 topic hz /avoidance_state        # 期望 ≈ 10 Hz
 ros2 topic echo /avoidance_state --once

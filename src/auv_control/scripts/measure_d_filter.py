@@ -67,7 +67,7 @@ def main():
     launch_log = (OUT / 'launch.log').open('w')
     launch = subprocess.Popen([
         'ros2', 'launch', 'auv_description', 'gazebo_auv_fortress.launch.py',
-        'world_name:=auv_underwater', 'spawn_z:=-3.0',
+        'world_name:=auv_underwater', 'spawn_z:=-8.0',
         'enable_controller:=true', 'headless:=true'], cwd=ROOT,
         stdout=launch_log, stderr=subprocess.STDOUT, start_new_session=True)
     rclpy.init()

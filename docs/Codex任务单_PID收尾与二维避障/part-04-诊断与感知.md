@@ -173,7 +173,7 @@ Fortress 没有 `type="depth"`。`air_pressure` 插件机器上有，Humble 的 
 ros2 topic echo /depth_sensor --once
 # 三个站位分别读数
 ros2 launch ... spawn_z:=-2.0    # 读一次
-ros2 launch ... spawn_z:=-3.0    # 读一次
+ros2 launch ... spawn_z:=-8.0    # 读一次
 ros2 launch ... spawn_z:=-4.0    # 读一次
 ```
 
