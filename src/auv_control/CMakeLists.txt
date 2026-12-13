@@ -14,6 +14,7 @@ find_package(rclcpp REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
 add_executable(thruster_allocator src/thruster_allocator.cpp)
@@ -25,7 +26,7 @@ ament_target_dependencies(depth_attitude_controller geometry_msgs nav_msgs rclcp
 target_include_directories(depth_attitude_controller PRIVATE include)
 
 add_executable(auv_local_avoider src/auv_local_avoider.cpp)
-ament_target_dependencies(auv_local_avoider ament_index_cpp geometry_msgs nav_msgs rclcpp sensor_msgs std_msgs)
+ament_target_dependencies(auv_local_avoider ament_index_cpp geometry_msgs nav_msgs rclcpp sensor_msgs std_msgs tf2_ros)
 target_include_directories(auv_local_avoider PRIVATE include)
 target_link_libraries(auv_local_avoider yaml-cpp)
 

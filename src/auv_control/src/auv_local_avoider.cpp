@@ -10,11 +10,15 @@
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <geometry_msgs/msg/twist.hpp>
+#include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
+#include <tf2/exceptions.h>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 #include <yaml-cpp/yaml.h>
 
 #include "auv_control/avoidance_policy.hpp"
@@ -90,6 +94,7 @@ public:
     const auto max_inflight = declare_from_yaml<int>(yaml, "max_inflight");
     const auto noise_gate_pct = declare_from_yaml<int>(yaml, "noise_gate_pct");
 
+    scan_frame_ = scan_frame;
     if (cloud_policy != "P0" && cloud_policy != "P1" &&
       cloud_policy != "P2" && cloud_policy != "P3")
     {
@@ -137,6 +142,9 @@ public:
       throw std::runtime_error("failed to enable use_sim_time: " + sim_time_result.reason);
     }
 
+    tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_, this, false);
+
     policy_ = std::make_unique<ApfPolicy>(
       k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max, side_hysteresis);
     cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
@@ -178,45 +186,125 @@ private:
 
   void on_scan(const sensor_msgs::msg::LaserScan::SharedPtr msg)
   {
-    scan_.resize(msg->ranges.size());
+    if (!scan_geometry_checked_) {
+      if (msg->ranges.size() != 360 ||
+        std::abs(static_cast<double>(msg->angle_increment) - kPi / 180.0) >= 1e-6 ||
+        std::abs(static_cast<double>(msg->angle_min) + kPi) >= 1e-6)
+      {
+        throw std::runtime_error(
+                "LaserScan geometry must be 360 samples, 1 degree increment, angle_min=-pi");
+      }
+      scan_geometry_checked_ = true;
+    }
+    if (msg->header.frame_id != scan_frame_) {
+      throw std::runtime_error(
+              "LaserScan frame_id '" + msg->header.frame_id +
+              "' does not match configured scan_frame '" + scan_frame_ + "'");
+    }
+
+    std::vector<double> next_scan(msg->ranges.size(), std::numeric_limits<double>::infinity());
     scan_range_max_ = msg->range_max;
-    d_min_ = scan_range_max_;
-    d_front_ = scan_range_max_;
-    has_valid_returns_ = false;
-    for (std::size_t i = 0; i < scan_.size(); ++i) {
+    double next_d_min = scan_range_max_;
+    double next_d_front = scan_range_max_;
+    double next_d_left = scan_range_max_;
+    double next_d_right = scan_range_max_;
+    std::size_t nearest_index = 0;
+    bool next_has_valid_returns = false;
+    for (std::size_t i = 0; i < next_scan.size(); ++i) {
       const auto raw = msg->ranges[i];
       const bool valid = std::isfinite(raw) &&
         raw >= msg->range_min && raw <= msg->range_max;
       if (!valid) {
-        scan_[i] = std::numeric_limits<double>::infinity();
         continue;
       }
 
       const double range = static_cast<double>(raw);
-      scan_[i] = range;
-      has_valid_returns_ = true;
-      d_min_ = std::min(d_min_, range);
-      const double angle = std::remainder(
-        static_cast<double>(msg->angle_min) +
-        static_cast<double>(i) * msg->angle_increment, 2.0 * kPi);
+      next_scan[i] = range;
+      next_has_valid_returns = true;
+      if (range < next_d_min) {
+        next_d_min = range;
+        nearest_index = i;
+      }
+      const double angle = static_cast<double>(msg->angle_min) +
+        static_cast<double>(i) * msg->angle_increment;
       if (std::abs(angle) <= kFrontHalfAngle) {
-        d_front_ = std::min(d_front_, range);
+        next_d_front = std::min(next_d_front, range);
+      }
+      if (i >= 190 && i <= 260) {
+        next_d_left = std::min(next_d_left, range);
+      } else if (i >= 100 && i <= 170) {
+        next_d_right = std::min(next_d_right, range);
       }
     }
 
-    if (!has_valid_returns_) {
+    if (!next_has_valid_returns) {
+      scan_ = std::move(next_scan);
+      d_min_ = next_d_min;
+      d_front_ = next_d_front;
+      d_left_ = next_d_left;
+      d_right_ = next_d_right;
+      has_valid_returns_ = false;
+      beta_ = 0.0;
       v_r_ = 0.0;
       have_previous_valid_scan_ = false;
       return;
     }
 
     const rclcpp::Time scan_time(msg->header.stamp, RCL_ROS_TIME);
+    geometry_msgs::msg::TransformStamped base_from_scan;
+    try {
+      base_from_scan = static_cast<const tf2::BufferCore &>(*tf_buffer_).lookupTransform(
+        "base_link", scan_frame_, tf2::TimePointZero);
+    } catch (const tf2::TransformException & error) {
+      RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), 2000, "Waiting for scan transform: %s", error.what());
+      scan_ = std::move(next_scan);
+      scan_range_max_ = msg->range_max;
+      d_min_ = scan_range_max_;
+      d_front_ = scan_range_max_;
+      d_left_ = scan_range_max_;
+      d_right_ = scan_range_max_;
+      has_valid_returns_ = false;
+      beta_ = 0.0;
+      v_r_ = 0.0;
+      have_previous_valid_scan_ = false;
+      return;
+    }
+
+    const double beam_angle = static_cast<double>(msg->angle_min) +
+      static_cast<double>(nearest_index) * msg->angle_increment;
+    const double point_x = next_d_min * std::cos(beam_angle);
+    const double point_y = next_d_min * std::sin(beam_angle);
+    const auto & q = base_from_scan.transform.rotation;
+    const double rotate_x =
+      (1.0 - 2.0 * (q.y * q.y + q.z * q.z)) * point_x +
+      2.0 * (q.x * q.y - q.z * q.w) * point_y;
+    const double rotate_y =
+      2.0 * (q.x * q.y + q.z * q.w) * point_x +
+      (1.0 - 2.0 * (q.x * q.x + q.z * q.z)) * point_y;
+    const double point_base_x = base_from_scan.transform.translation.x + rotate_x;
+    const double point_base_y = base_from_scan.transform.translation.y + rotate_y;
+    // beta: bearing in base_link of the closest return point (not the obstacle centre); d_min stays a raw range from the lidar origin.
+    const double next_beta = std::atan2(point_base_y, point_base_x);
+
     if (!have_previous_valid_scan_) {
       v_r_ = 0.0;
     } else {
-      const double dt = (scan_time - previous_scan_time_).seconds();
-      v_r_ = dt > 0.0 ? -(d_min_ - previous_d_min_) / dt : 0.0;
+      const double scan_dt = (scan_time - previous_scan_time_).seconds();
+      v_r_ = scan_dt > 0.0 ? -(next_d_min - previous_d_min_) / scan_dt : 0.0;
     }
+
+    scan_ = std::move(next_scan);
+    d_min_ = next_d_min;
+    d_front_ = next_d_front;
+    d_left_ = next_d_left;
+    d_right_ = next_d_right;
+    has_valid_returns_ = true;
+    beta_ = next_beta;
+    RCLCPP_INFO_THROTTLE(
+      get_logger(), *get_clock(), 1000,
+      "scan nearest: d_min=%.3f m beta=%.2f deg left=%.3f right=%.3f",
+      d_min_, beta_ * 180.0 / kPi, d_left_, d_right_);
     previous_scan_time_ = scan_time;
     previous_d_min_ = d_min_;
     have_previous_valid_scan_ = true;
@@ -236,7 +324,7 @@ private:
 
     if (have_goal_) {
       const auto policy_output = policy_->compute(
-        pose_, scan_, has_valid_returns_, d_min_, d_front_, 0.0, v_r_, dt, 0.0);
+        pose_, scan_, has_valid_returns_, d_min_, d_front_, beta_, v_r_, dt, 0.0);
       geometry_msgs::msg::Twist output = latest_goal_;
       if (policy_output.active) {
         // Near a valid obstacle, L1 owns all three body-frame command channels.
@@ -262,6 +350,8 @@ private:
   }
 
   std::unique_ptr<ApfPolicy> policy_;
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr cmd_pub_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr state_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr cloud_admit_pub_;
@@ -272,6 +362,11 @@ private:
   Pose2D pose_{0.0, 0.0, 0.0};
   geometry_msgs::msg::Twist latest_goal_;
   std::vector<double> scan_;
+  std::string scan_frame_;
+  double beta_{0.0};
+  double d_left_{10.0};
+  double d_right_{10.0};
+  bool scan_geometry_checked_{false};
   bool has_valid_returns_{false};
   double scan_range_max_{10.0};
   double d_min_{10.0};
