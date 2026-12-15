@@ -120,7 +120,7 @@ public:
 | `v_slow` | 0.20 m/s | 高风险档下限，推导见 T15 |
 | `w_d / w_v / w_e` | 1.0 / 0.05 / 0.05 | 见 T15 的量级论证 |
 | `v_ref / e_ref` | 0.30 m/s / 0.20 rad | 同上 |
-| `R_cloud / R_lo / R_hi` | 0.25 / 0.36 / 0.47 | 同上 |
+| `R_cloud / R_lo / R_hi` | 0.0 / 0.36 / 0.47 | `R_cloud=0.0` 是预测净空达到 `d_safe` 的位置，不是手挑的数；其余见 T15 |
 | `poll_period_p1` / `poll_period_p2` | 0.1 s / 1.0 s | P0 与 P3 不轮询，P3 由门控触发 |
 | `cloud_timeout_s` | 2.0 s | 大于 netem 1000 ms 档的两倍 |
 | `latest_reply_only` | true | 旧回复一律丢弃 |
@@ -151,14 +151,14 @@ wz_min_turn: 0.1      # rad/s, tie-break when the obstacle is dead ahead
 v_y_max: 0.10         # m/s, raise to 0.15 only if the vy step test shows t_s > 0.5 s
 side_hysteresis: 0.10  # m, switch avoidance side only when the other side is 0.10 m cleaner
 
-# Gate weights, each term saturated at 1.
+# Gate weights. Distance is not saturated; speed and heading terms are saturated at 1.
 w_d: 1.0
 w_v: 0.05             # gate term only; L1's approach term has its own weight
 w_e: 0.05
 v_ref: 0.3
 e_ref: 0.2
 
-R_cloud: 0.25         # d = 0.975 m at v_r = 0
+R_cloud: 0.0          # exactly where the predicted clearance reaches d_safe; not a hand-picked number
 R_lo: 0.36            # d = 0.832 m
 R_hi: 0.47            # d = 0.689 m
 
@@ -173,6 +173,8 @@ poll_period_p2: 1.0
 cloud_timeout_s: 2.0
 latest_reply_only: true
 max_inflight: 4
+depth_hold_m: -8.0    # scene depth held by the onboard loop; the client never actuates z
+depth_tol_m: 0.15     # max allowed |z - depth_hold_m|; breaches mark the episode invalid
 
 # Gate-input noise for the robustness table only; 0 for the 510 runs.
 noise_gate_pct: 0
@@ -264,7 +266,7 @@ wz     = sat(-k_psi * β + tie_break, +/- wz_max)
 - 左右转向不对称（强侧 1.8 倍）意味着同一个 `wz` 指令在两侧转角不同。**不要为此加对称补偿**，按实测不对称实现、按实测不对称统计。
 - **禁止矢量相加**：引力与斥力相加会互相抵消。这里的纵向是"取小"，横向与转向是独立通道，三者不合并成一个向量。
 
-**`e` 的定义（门控第三项用）**：`e = atan2(v_goal_y, v_goal_x)`，即 `/goal_cmd_vel` 方向相对机体 x 轴的偏角，`|v_goal| < 0.05 m/s` 时取 0。**不引入 `/goal_pose`**，不对"目标点方位"算误差——仓库里没有 goal pose 发布者，也不需要它。
+**`e` 的定义（门控第三项用）**：`e = |psi_cmd - psi_est|`（rad，wrap 到 ±pi），来源为 `goal_commander` 发布的 `/goal_heading_error`，`|v_goal| < 0.05 m/s` 时取 0。**不引入 `/goal_pose`**；`/goal_heading_error` 只传航向误差标量，不是目标点话题。
 
 ---
 

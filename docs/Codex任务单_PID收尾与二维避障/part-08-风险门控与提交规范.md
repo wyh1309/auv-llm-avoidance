@@ -6,17 +6,19 @@
 
 **改动**：
 
-1. 计算 R，三项**逐项饱和到 1**：
+1. 计算 R：距离项不做正部和上限饱和，速度项与航向项分别饱和到 1：
 
 ```text
-R = w_d · min(1, [1 − d_min/d_safe]+)
-  + w_v · min(1, [v_r · u_los]+ / v_ref)
-  + w_e · min(1, [|e| − σ]+ / e_ref)
+d_pred = max(0, d_min - max(0, v_r) * tau)
+tau = cloud_timeout_s
+R = w_d * (1 - d_pred / d_safe)
+  + w_v * min(1, max(0, v_r) / v_ref)
+  + w_e * min(1, max(0, |e| - sigma) / e_ref)
 ```
 
-逐项饱和是为了防止某一项单独穿过整条滞回带（\(w_e\) 满量程 0.05 < 半带 0.055），也让 \(w_v=0.05\) 的反馈环增益被压住。
+距离项不做正部和上限饱和，因此开阔水域允许 `R` 约为 -6.69；速度项与航向项分别饱和到 1，避免它们单独无界增长。`d_pred` 使用预测净空，但 speed tier 使用瞬时距离：`tier_proximity = min(1, 1 - d_min/d_safe)`，不用 `d_pred`。
 
-三个输入的来源定死（2026-12-11）：`d_min` 与 `v_r` 来自 `/scan` + `/odom`，`e` 取 **`/goal_cmd_vel` 方向相对机体 x 轴的偏角**（`e = atan2(v_goal_y, v_goal_x)`，`|v_goal| < 0.05 m/s` 时取 0）。**不引入 `/goal_pose`**，不要为 \(e\) 去造目标点话题。
+三个输入的来源定死（2026-12-11）：`d_min` 与 `v_r` 来自 `/scan` + `/odom`，`e` 取 **`|psi_cmd - psi_est|`**（rad，wrap 到 ±pi），由 `goal_commander` 发布的 `/goal_heading_error` 提供，`|v_goal| < 0.05 m/s` 时取 0。**不引入 `/goal_pose`**；`/goal_heading_error` 只传航向误差标量，不是目标点话题。
 
 2. 两档调度（不是三态避障，也没有 VO 分支）：
 
@@ -30,7 +32,7 @@ L1 在所有档位都跑、同频。`/avoidance_state[0]` 记 `speed_tier`（0=n
 
 3. 滞回与 dwell：进 slow 档要 \(R>R_{hi}\) 持续 `tau_dwell`，回 nominal 要 \(R<R_{lo}\) 持续 `tau_dwell`。**双向都要 dwell**，单靠带宽挡不住持续数秒的转向误差。
 
-4. \(\sigma(t)=\sigma_b(t)(1+\kappa R)\)，\(\sigma_b(t)=\sigma_0 e^{-\gamma t}\)。R 与 σ 循环依赖，统一用**上一拍的 R** 计算本拍的 σ，上一拍不存在时 R 取 0。
+4. \(\sigma(t)=\sigma_b(t)(1+\kappa\max(0,R))\)，\(\sigma_b(t)=\sigma_0 e^{-\gamma t}\)。R 与 σ 循环依赖，统一用**上一拍的 R** 计算本拍的 σ，上一拍不存在时 R 取 0；t 从 `goal_commander` 首次发出 `linear.x > 0` 起算。
 
 5. `N_switch` 累计档位切换（进入与退出都计）；`N_cloud` 累计**客户端真实发出请求的次数**（由 `/cloud_request` 上升沿计，不再用 `/cloud_admit`）。
 
@@ -53,8 +55,7 @@ colcon test --packages-select auv_control --ctest-args -R risk_gate
 - R 在 \(R_{lo}\) 与 \(R_{hi}\) 之间抖动（幅度小于带宽），`speed_tier` 不切换，`N_switch` 不增。
 - R > \(R_{hi}\) 但持续 < `tau_dwell`，不切换；持续 ≥ `tau_dwell`，只切换一次；回 nominal 同样要 dwell。
 - 边界用 \(R_{hi}\pm0.01\) 断言：\(d=0.689\) 对应 \(R=0.47\)，规则是严格大于，不能用恰好等于的点。
-- R < \(R_{cloud}\) 时 `/cloud_admit` 为真，否则为假；slow 档内恒为假。
-- **边界钉死（2026-12-11）**：放行条件是严格小于，`R = R_cloud` 落在**拒绝**侧。gtest 断言三档：`R = 0.24 → 真`、`R = 0.25 → 假`、`R = 0.26 → 假`。不要改成 `≤`，理由是不该在阈值点上花预算。
+- 当前 P3 `/cloud_admit` 判据：**TODO(T19R): not implemented yet**。目标边界为 `R_cloud=0` 且严格小于才放行：`R=-0.01 -> true`、`R=0.00 -> false`、`R=+0.01 -> false`。
 
 **通道场景判据（2026-12-08 定）**：从开阔水域起步；通道窗口用 SDF 入口/出口截面的 x 坐标定义，goal 设在出口外 5 m；窗口内新增 admission = 0，整段 \(N_{switch}=2\)，并单独记录退出时刻的 \(N_{cloud}\)。**不要断言整段 \(N_{cloud}=0\)**——起点在开阔水域时 \(t=0\) 就可能已经计一次。
 
@@ -92,10 +93,12 @@ ros2 launch auv_description gazebo_auv_fortress.launch.py \
 **改动（单次运行）**：新增 `auv_control/scripts/run_experiment.py`，订阅 `/odom`、`/scan`、`/avoidance_state`、`/cmd_wrench_applied`，一次运行输出一行汇总 + 一份轨迹 CSV：
 
 ```text
-CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT
+CR, d_min, SR, L, T, E_cmd, N_switch, N_cloud, RMSE, SAT, depth_off_m, depth_hold_ok
 ```
 
-十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
+末两列 `depth_off_m`、`depth_hold_ok` 是**诊断列，论文 Table I 仍只印前十列**。`depth_off_m` 是每拍 `|z + 8.0|` 的最大值，`depth_hold_ok` 是布尔，都从 `/odom` 的 `pose.position.z` 算，不新增订阅。
+
+前十个量的定义写进脚本头部注释，与论文 Section V.A 逐字对应。`E = Σ f_i² Δt` 取 `thruster_i/thrust`，但这个话题是分配器发出去的、在 Thruster 插件 `max_thrust_cmd` 钳位之前，**它本身就是指令值**，仿真里没有施加后的推力回读。所以指标命名为 `E_cmd`，论文里也写 `E_cmd`，不要写"实际推力"。若要发钳位后的量，需要改插件侧，本单不做。
 
 `N_cloud` 改为**真实请求数**：由 T19R 客户端在每次实际发出 HTTP 请求时把 `/cloud_request` 置真一拍，记录器数上升沿。列名不变，含义从"放行次数"变成"发出去的次数"——这两者在 P1/P2 下不同（轮询不看门控），在 P3 下相同。论文里写清是哪一种。
 
@@ -186,13 +189,14 @@ wc -l results/matrix_*.csv    # 期望 510 行 + 表头
 |---|---|---|
 | `/cloud_setpoint` | `geometry_msgs/Twist` | 云端返回并限幅后的速度建议；超时或校验失败时不发 |
 | `/cloud_request` | `std_msgs/Bool` | 每次**真实发出** HTTP 请求时置真一拍 |
-| `/cloud_status` | `std_msgs/Float64MultiArray` | `[0] ok` `[1] ttft_ms` `[2] tpot_ms` `[3] queue_depth` `[4] reply_age_ms` |
+| `/cloud_status` | `std_msgs/Float64MultiArray` | `[0] ok` `[1] ttft_ms` `[2] tpot_ms` `[3] queue_depth` `[4] reply_age_ms` `[5] extra_key`（累计被拒的额外键回复数） |
 
 **请求 schema**（`POST {base_url}/v1/chat/completions`，`enable_thinking=false`）：
 
 ```json
 {
-  "task":   {"goal_speed": 0.30, "goal_heading_deg": 12.0, "mode": "track"},
+  "task":   {"goal_speed": 0.30, "goal_heading_deg": 12.0, "mode": "track",
+             "depth_hold_m": -8.0},
   "state":  {"d_min": 0.94, "d_front": 2.10, "R": 0.31,
              "v_body": [0.30, 0.02, 0.0], "yaw_deg": 12.0, "speed_tier": 0},
   "history": [{"R": 0.28, "action": "nominal", "age_s": 0.2},
@@ -202,22 +206,31 @@ wc -l results/matrix_*.csv    # 期望 510 行 + 表头
 
 `history` 最多 5 条，只放 `R`/`action`/`age_s`，不放原始 scan。
 
-**响应 schema**（严格四字段，多一个少一个都判失败）：
+`depth_hold_m` 是**输入侧约束**：告诉模型深度由艇载回路保持在 −8.0 m、不要提深度建议。它不是输出权限。
+
+**响应 schema**（严格三字段，多一个少一个都判失败）：
 
 ```json
-{"surge_vel": 0.28, "yaw_rate": 0.05, "depth_set": -3.0, "reason_tag": "slow_down"}
+{"surge_vel": 0.28, "yaw_rate": 0.05, "reason_tag": "slow_down"}
 ```
 
-- `surge_vel ∈ [0, 0.30]`、`yaw_rate ∈ [-0.30, 0.30]`、`depth_set ∈ [-8, 0]`，出界即钳位并记一次 `clip`；
+- `surge_vel ∈ [0, 0.30]`、`yaw_rate ∈ [-0.30, 0.30]`，出界即钳位并记一次 `clip`；
 - `reason_tag` 只能是 `nominal` / `slow_down` / `yield` / `hold` 四个值之一，不在集合内判失败；
+- **出现 `depth_set` 或任何未声明的键**：整条判失败、不发布，单独累加 `extra_key`。它与网络失败分开计，因为它反映的是模型不守接口，不是链路问题；
 - 解析失败、超时、HTTP 非 200 一律**不发布 `/cloud_setpoint`**，本地 L1 继续跑，不是"发一个零速度"。
 
-**四件必做**：
+**为什么删掉 `depth_set`（2026-12-12 定）**：两条理由，第二条是硬的。
+
+1. `depth_set` 是响应里唯一没有执行通道的字段——`/cloud_setpoint` 只发水平两个分量，深度由 `desired_z = -8.0` 持有。输出 schema 声明的是**权限**，留一个永不执行的字段等于给模型一个它没有的权限。
+2. **它会把艇推进 T10d 唯一持续失败的动作类**。M5 是螺旋下潜（转向 + 变深同时做），三档 roll `kp` 全部 FAIL：`peak|p|` 为 1.3378 / 1.4264 / 1.7206、`peak|q|` 为 1.0585 / 1.1262 / 1.2192，限值 0.35，超 3–5 倍（`docs/week9/t10d_maneuvering.md`）。而且运行时 `kd_roll=0.3` 下 **M5 从未测过**，手上那组是 `kd=0.746` 的历史数据（`reports/t10d_maneuvering.md`）。让云端在避障转向中叠加变深指令，等于主动进入一个已知失败且在现行增益下未测量的区间。避障本身也只做水平面（part-07）。
+
+**五件必做**：
 
 1. **有界队列** `max_inflight = 4`。P1 的 10 Hz 真发在 1 s 延迟下会堆请求：超限直接丢弃并累加 `dropped`，不排队、不阻塞主循环。异步取回，主循环不等 HTTP。
 2. **只取最新**：`latest_reply_only = true`，回来晚于一个轮询周期的回复丢弃，计 `stale`。`reply_age_ms` 落盘，论文里报它的均值与 95 分位。
 3. **超时** `cloud_timeout_s = 2.0`，超时后回退（就是不发布），并计 `timeout`。
 4. **云不可用时自证不拖垮**：把 `base_url` 指向一个不存在的端口，跑 10 分钟，要求 `/cmd_vel` 的 10 Hz 不抖、`dropped`/`timeout` 计数正常增长、节点不崩。这条是审稿人会问的"云挂了会怎样"。
+5. **深度不由云端改**：`/cloud_setpoint.linear.z` 恒为 0；深度由 `desired_z = -8.0` 持有；记录器每拍算 `|z + 8.0|` 取最大值，超过 `depth_tol_m` 就把该 episode 标 `depth_hold_ok=false`，不进 510 的有效行。
 
 `[TODO]`：`base_url` 与 API key 由人填，走环境变量 `CLOUD_BASE_URL` / `CLOUD_API_KEY`，**不许写进 yaml 或代码**。
 
@@ -237,9 +250,10 @@ ros2 topic hz /cmd_vel                   # 期望仍 ≈ 10 Hz
 **判据**：
 
 - 服务在线时 `/cloud_request` 频率：P1 ≈ 10 Hz、P2 ≈ 1 Hz、P3 随 R 变化且**在 \(R < R_{cloud}\) 的稀疏场景低于 0.1 Hz**；
-- 三条 JSON 合法性：合法返回能落成 `/cloud_setpoint`；缺字段、越界、`reason_tag` 非法三种全被拒且不发布；
+- 四条 JSON 合法性：合法返回能落成 `/cloud_setpoint`；缺键、多键（含 `depth_set`）、越界、`reason_tag` 非法四种全被拒且不发布，多键单独计 `extra_key`；
 - 服务离线 10 分钟：`/cmd_vel` 频率不掉、节点不崩、`timeout` 单调增长；
-- `reply_age_ms` 有值且 P1 下明显大于 P2（P1 的队列更深）。
+- `reply_age_ms` 有值且 P1 下明显大于 P2（P1 的队列更深）；
+- 三字段合法率：`extra_key /（成功 + 各类失败）` 低于 5%。若高于 5%，先查请求的 `task` 段是不是漏了 `depth_hold_m`，**不许**把未声明键改成静默忽略。
 
 ---
 
