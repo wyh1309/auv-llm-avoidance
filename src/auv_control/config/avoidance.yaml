@@ -24,7 +24,7 @@ w_e: 0.05
 v_ref: 0.3
 e_ref: 0.2
 
-R_cloud: 0.25         # d = 0.975 m at v_r = 0
+R_cloud: 0.0          # exactly where the predicted clearance reaches d_safe; not a hand-picked number
 R_lo: 0.36            # d = 0.832 m
 R_hi: 0.47            # d = 0.689 m
 

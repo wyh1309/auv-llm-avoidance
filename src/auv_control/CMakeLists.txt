@@ -17,6 +17,10 @@ find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+endif()
+
 add_executable(thruster_allocator src/thruster_allocator.cpp)
 ament_target_dependencies(thruster_allocator geometry_msgs rclcpp std_msgs)
 target_link_libraries(thruster_allocator Eigen3::Eigen)
@@ -29,6 +33,11 @@ add_executable(auv_local_avoider src/auv_local_avoider.cpp)
 ament_target_dependencies(auv_local_avoider ament_index_cpp geometry_msgs nav_msgs rclcpp sensor_msgs std_msgs tf2_ros)
 target_include_directories(auv_local_avoider PRIVATE include)
 target_link_libraries(auv_local_avoider yaml-cpp)
+
+if(BUILD_TESTING)
+  ament_add_gtest(test_risk_gate test/test_risk_gate.cpp)
+  target_include_directories(test_risk_gate PRIVATE include)
+endif()
 
 install(TARGETS thruster_allocator depth_attitude_controller auv_local_avoider DESTINATION lib/${PROJECT_NAME})
 install(PROGRAMS scripts/baseline_sweep.sh DESTINATION lib/${PROJECT_NAME})

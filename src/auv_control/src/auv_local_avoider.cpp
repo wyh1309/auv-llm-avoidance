@@ -15,6 +15,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <tf2/exceptions.h>
 #include <tf2_ros/buffer.h>
@@ -22,6 +23,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "auv_control/avoidance_policy.hpp"
+#include "auv_control/risk_gate.hpp"
 
 namespace
 {
@@ -95,6 +97,22 @@ public:
     const auto noise_gate_pct = declare_from_yaml<int>(yaml, "noise_gate_pct");
 
     scan_frame_ = scan_frame;
+    d_safe_ = d_safe;
+    w_d_ = w_d;
+    w_v_ = w_v;
+    w_e_ = w_e;
+    v_ref_ = v_ref;
+    e_ref_ = e_ref;
+    // Eq.(12) look-ahead horizon: the cloud round-trip budget, used as a
+    // constant. Measured latency is deliberately not used here because its
+    // jitter would be amplified into geometric jitter with no dwell to damp it.
+    tau_ = cloud_timeout_s;
+    kappa_ = kappa;
+    sigma0_ = sigma0;
+    gamma_ = gamma;
+    gate_params_ = auv_control::risk_gate::Parameters{
+      d_safe, w_d, w_v, w_e, v_ref, e_ref, cloud_timeout_s, kappa, sigma0, gamma};
+
     if (cloud_policy != "P0" && cloud_policy != "P1" &&
       cloud_policy != "P2" && cloud_policy != "P3")
     {
@@ -159,6 +177,9 @@ public:
     goal_sub_ = create_subscription<geometry_msgs::msg::Twist>(
       "/goal_cmd_vel", 10,
       std::bind(&AuvLocalAvoider::on_goal, this, std::placeholders::_1));
+    heading_error_sub_ = create_subscription<std_msgs::msg::Float64>(
+      "/goal_heading_error", 10,
+      std::bind(&AuvLocalAvoider::on_heading_error, this, std::placeholders::_1));
 
     last_tick_ = now();
     timer_ = rclcpp::create_timer(
@@ -193,6 +214,18 @@ private:
       {
         throw std::runtime_error(
                 "LaserScan geometry must be 360 samples, 1 degree increment, angle_min=-pi");
+      }
+      if (!auv_control::risk_gate::range_is_identifiable(msg->range_max, gate_params_)) {
+        const auto required = auv_control::risk_gate::range_identifiability_bound(gate_params_);
+        throw std::runtime_error(
+                "LaserScan range_max is too small for open-water gate identification: " +
+                std::to_string(msg->range_max) + " m, required > " +
+                std::to_string(required) + " m from (1+w_v+w_e)*d_safe+v_ref*tau " +
+                "with w_v=" + std::to_string(gate_params_.w_v) +
+                ", w_e=" + std::to_string(gate_params_.w_e) +
+                ", d_safe=" + std::to_string(gate_params_.d_safe) +
+                ", v_ref=" + std::to_string(gate_params_.v_ref) +
+                ", tau=" + std::to_string(gate_params_.tau));
       }
       scan_geometry_checked_ = true;
     }
@@ -314,6 +347,16 @@ private:
   {
     latest_goal_ = *msg;
     have_goal_ = true;
+    if (!have_t_run_start_ && msg->linear.x > 0.0) {
+      t_run_start_ = now();
+      have_t_run_start_ = true;
+    }
+  }
+
+  void on_heading_error(const std_msgs::msg::Float64::SharedPtr msg)
+  {
+    latest_heading_error_ = msg->data;
+    have_heading_error_ = true;
   }
 
   void on_timer()
@@ -322,9 +365,41 @@ private:
     const double dt = std::max(0.0, (tick - last_tick_).seconds());
     last_tick_ = tick;
 
+    const double goal_speed = have_goal_ ?
+      std::hypot(latest_goal_.linear.x, latest_goal_.linear.y) : 0.0;
+    const double heading_error = !have_heading_error_ || goal_speed < 0.05 ? 0.0 :
+      std::abs(latest_heading_error_);
+    const double t_run = have_t_run_start_ ?
+      std::max(0.0, (tick - t_run_start_).seconds()) : 0.0;
+    const double r_prev = have_previous_R_ ? previous_R_ : 0.0;
+    // For R <= 0, sigma equals sigma_b.
+    const double sigma_b = auv_control::risk_gate::sigma_base(t_run, gate_params_);
+    const double sigma = auv_control::risk_gate::sigma(t_run, r_prev, gate_params_);
+    // Eq.(12) distance term: predicted clearance, NO positive part. R must be
+    // able to go negative; open water legitimately reaches the -6 range and the
+    // admission test R < R_cloud = 0 depends on that sign.
+    const double d_pred = auv_control::risk_gate::predicted_clearance(d_min_, v_r_, tau_);
+    // No valid return: d_min_ is already range_max and v_r_ is 0, so the same
+    // formula gives the open-water value (about -6.7), which admission needs.
+    const double risk = auv_control::risk_gate::risk(
+      d_min_, v_r_, heading_error, sigma, gate_params_);
+    // The speed tier keeps scoring on the INSTANTANEOUS clearance. Using
+    // d_pred here would put sparse (d_min = 1.13 -> d_pred = 0.53 -> R ~ 0.59)
+    // into the slow tier the moment it powers up and change T for all arms.
+    const double tier_proximity = std::min(1.0, 1.0 - d_min_ / d_safe_);
+    const double tier_risk = has_valid_returns_ ?
+      gate_params_.w_d * tier_proximity +
+      gate_params_.w_v * auv_control::risk_gate::closing_term(v_r_, gate_params_) +
+      gate_params_.w_e * auv_control::risk_gate::heading_term(
+      heading_error, sigma, gate_params_) : 0.0;
+    previous_R_ = risk;
+    current_R_ = risk;
+    current_tier_R_ = tier_risk;
+    have_previous_R_ = true;
+
     if (have_goal_) {
       const auto policy_output = policy_->compute(
-        pose_, scan_, has_valid_returns_, d_min_, d_front_, beta_, v_r_, dt, 0.0);
+        pose_, scan_, has_valid_returns_, d_min_, d_front_, beta_, v_r_, dt, tier_risk);
       geometry_msgs::msg::Twist output = latest_goal_;
       if (policy_output.active) {
         // Near a valid obstacle, L1 owns all three body-frame command channels.
@@ -341,11 +416,17 @@ private:
     }
 
     std_msgs::msg::Bool cloud_admit;
+    // TODO(T19R): replace the placeholder with the implemented cloud-admission state machine.
     cloud_admit.data = false;
     cloud_admit_pub_->publish(cloud_admit);
 
+    RCLCPP_INFO_THROTTLE(
+      get_logger(), *get_clock(), 1000,
+      "gate: d_min=%.3f d_pred=%.3f v_r=%.3f tau=%.2f R=%.4f R_tier=%.4f sigma_b=%.4f sigma=%.4f",
+      d_min_, d_pred, v_r_, tau_, current_R_, current_tier_R_, sigma_b, sigma);
+
     std_msgs::msg::Float64MultiArray state;
-    state.data = {0.0, 0.0, d_min_, 0.0, 0.0, d_front_};
+    state.data = {0.0, current_R_, d_min_, 0.0, 0.0, d_front_};
     state_pub_->publish(state);
   }
 
@@ -358,14 +439,34 @@ private:
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr goal_sub_;
+  rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr heading_error_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
   Pose2D pose_{0.0, 0.0, 0.0};
   geometry_msgs::msg::Twist latest_goal_;
   std::vector<double> scan_;
   std::string scan_frame_;
+  double d_safe_{1.3};
+  double w_d_{1.0};
+  double w_v_{0.0};
+  double w_e_{0.0};
+  double v_ref_{0.3};
+  double e_ref_{0.2};
+  double tau_{2.0};
+  double kappa_{1.0};
+  double sigma0_{0.05};
+  double gamma_{0.2};
+  auv_control::risk_gate::Parameters gate_params_{};
+  rclcpp::Time t_run_start_{0, 0, RCL_ROS_TIME};
+  bool have_t_run_start_{false};
+  double latest_heading_error_{0.0};
+  bool have_heading_error_{false};
   double beta_{0.0};
   double d_left_{10.0};
   double d_right_{10.0};
+  double previous_R_{0.0};
+  double current_R_{0.0};
+  double current_tier_R_{0.0};
+  bool have_previous_R_{false};
   bool scan_geometry_checked_{false};
   bool has_valid_returns_{false};
   double scan_range_max_{10.0};
