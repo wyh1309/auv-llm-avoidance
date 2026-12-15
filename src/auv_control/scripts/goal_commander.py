@@ -8,6 +8,7 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from std_msgs.msg import Float64
 
 
 def wrap_angle(angle):
@@ -47,6 +48,7 @@ class GoalCommander(Node):
         self.done_logged = False
         self.first_tick_logged = False
         self.command_pub = self.create_publisher(Twist, '/goal_cmd_vel', 10)
+        self.heading_error_pub = self.create_publisher(Float64, '/goal_heading_error', 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.timer = self.create_timer(0.1, self.publish_command, clock=self.get_clock())
 
@@ -64,6 +66,7 @@ class GoalCommander(Node):
             self.get_logger().info(f'first tick at sim time {self.get_clock().now().nanoseconds * 1e-9:.3f} s')
             self.first_tick_logged = True
         command = Twist()
+        heading_error = Float64()
         if self.pose is not None and not self.done:
             x, y, yaw = self.pose
             dx = self.goal_x - x
@@ -77,6 +80,8 @@ class GoalCommander(Node):
                 e_psi = wrap_angle(math.atan2(dy, dx) - yaw)
                 command.linear.x = self.cruise_speed * max(math.cos(e_psi), 0.0)
                 command.angular.z = clamp(self.k_yaw * e_psi, self.wz_max_task)
+                heading_error.data = e_psi
+        self.heading_error_pub.publish(heading_error)
         self.command_pub.publish(command)
 
 
