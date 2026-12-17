@@ -242,17 +242,20 @@ v_perp = clamp(+k_r * max(0, 1/d_min - 1/d0) * (1 + max(0,v_r)/v_ref) * side, ±
 wz     = sat(-k_psi * β + tie_break, +/- wz_max)
 # side 状态机（统一处理方向选择与死区滞回）
 有效回波 = 有限且落在 [range_min, range_max]；Infinity、NaN、超量程都不参与。
-无有效回波 或 d_min >= d0:
-    透传（v_par = v_goal_par, v_perp = v_goal_y, wz = goal.angular.z）
-    d_min = 10 m 只是哨兵值，不得用它反推 β。
-    策略输出为绝对三路命令，active = false。
-有效回波 且 d_min < d0:
-    active = true；L1 接管 v_par、v_perp、wz，策略输出为绝对三路命令，不与 goal 叠加。
-|β| >= 5°:
-    side = -sign(β)
-|β| < 5°（死区）:
-    首帧或 |d_left - d_right| < 0.01 时 side = +1（左）
-    否则保持当前 side；仅当 d_other > d_this + side_hysteresis 时才翻转。
+# d_min 保持全周、雷达原点的原始最小量程，仍用于诊断和风险 R。
+forward_relevant = has_valid_returns && x_closest > 0.0
+active = forward_relevant && d_min < d0
+inactive:
+    完整透传 goal；重置 side 的已初始化状态，下次激活重新选择。
+    后方最近点仍记录到 d_min，但不接管输出，也不更新 side。
+active 首次进入:
+    |β| >= 5° 时 side = -sign(β)。
+    死区内选择更干净的左右扇区，差值 < 0.01 时默认左。
+active 持续期间:
+    不再按 β 符号覆盖 side。
+    仅当 d_other > d_this + side_hysteresis 时翻转。
+# 后方回波的 ±π 表示跳变不会触发 side 翻转。
+# active 输出仍为绝对三轴命令，禁止与 goal wz 相加。
 
 # d_left / d_right 是左 [+10°, +80°]（i∈190..260）/右 [−80°, −10°]（i∈100..170）
 # 扇区内有效回波的最小值；扇区内无有效回波时，仅为这项左右比较取 range_max。

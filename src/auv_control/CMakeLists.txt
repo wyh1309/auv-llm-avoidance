@@ -37,6 +37,8 @@ target_link_libraries(auv_local_avoider yaml-cpp)
 if(BUILD_TESTING)
   ament_add_gtest(test_risk_gate test/test_risk_gate.cpp)
   target_include_directories(test_risk_gate PRIVATE include)
+  ament_add_gtest(test_avoidance_policy test/test_avoidance_policy.cpp)
+  target_include_directories(test_avoidance_policy PRIVATE include)
 endif()
 
 install(TARGETS thruster_allocator depth_attitude_controller auv_local_avoider DESTINATION lib/${PROJECT_NAME})
@@ -59,5 +61,6 @@ install(PROGRAMS scripts/freq_id.py DESTINATION lib/${PROJECT_NAME} RENAME freq_
 install(PROGRAMS scripts/measure_roll_decay_matrix.py DESTINATION lib/${PROJECT_NAME} RENAME measure_roll_decay_matrix)
 install(PROGRAMS scripts/analyze_roll_decay_matrix.py DESTINATION lib/${PROJECT_NAME} RENAME analyze_roll_decay_matrix)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
 ament_package()

@@ -164,7 +164,8 @@ public:
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_, this, false);
 
     policy_ = std::make_unique<ApfPolicy>(
-      k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max, side_hysteresis);
+      k_r, d0, k_psi, wz_min_turn, v_y_max, wz_max, side_hysteresis,
+      v_max, v_slow, v_ref, r_hi);
     cmd_pub_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
     state_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>("/avoidance_state", 10);
     cloud_admit_pub_ = create_publisher<std_msgs::msg::Bool>("/cloud_admit", 10);
@@ -185,7 +186,7 @@ public:
     timer_ = rclcpp::create_timer(
       this, get_clock(), rclcpp::Duration::from_seconds(0.1),
       std::bind(&AuvLocalAvoider::on_timer, this));
-    RCLCPP_INFO(get_logger(), "L1 skeleton ready at 10 Hz using simulation time");
+    RCLCPP_INFO(get_logger(), "L1 forward-relevant avoidance ready at 10 Hz using simulation time");
   }
 
 private:
@@ -278,6 +279,8 @@ private:
       d_right_ = next_d_right;
       has_valid_returns_ = false;
       beta_ = 0.0;
+      closest_x_body_ = 0.0;
+      closest_y_body_ = 0.0;
       v_r_ = 0.0;
       have_previous_valid_scan_ = false;
       return;
@@ -299,6 +302,8 @@ private:
       d_right_ = scan_range_max_;
       has_valid_returns_ = false;
       beta_ = 0.0;
+      closest_x_body_ = 0.0;
+      closest_y_body_ = 0.0;
       v_r_ = 0.0;
       have_previous_valid_scan_ = false;
       return;
@@ -319,6 +324,8 @@ private:
     const double point_base_y = base_from_scan.transform.translation.y + rotate_y;
     // beta: bearing in base_link of the closest return point (not the obstacle centre); d_min stays a raw range from the lidar origin.
     const double next_beta = std::atan2(point_base_y, point_base_x);
+    closest_x_body_ = point_base_x;
+    closest_y_body_ = point_base_y;
 
     if (!have_previous_valid_scan_) {
       v_r_ = 0.0;
@@ -362,7 +369,6 @@ private:
   void on_timer()
   {
     const auto tick = now();
-    const double dt = std::max(0.0, (tick - last_tick_).seconds());
     last_tick_ = tick;
 
     const double goal_speed = have_goal_ ?
@@ -397,9 +403,14 @@ private:
     current_tier_R_ = tier_risk;
     have_previous_R_ = true;
 
+    bool policy_active = false;
+    int policy_side = 1;
     if (have_goal_) {
       const auto policy_output = policy_->compute(
-        pose_, scan_, has_valid_returns_, d_min_, d_front_, beta_, v_r_, dt, tier_risk);
+        latest_goal_.linear.x, latest_goal_.linear.y, latest_goal_.angular.z,
+        has_valid_returns_, d_min_, d_front_, d_left_, d_right_, beta_, v_r_, current_R_, closest_x_body_);
+      policy_active = policy_output.active;
+      policy_side = policy_output.side;
       geometry_msgs::msg::Twist output = latest_goal_;
       if (policy_output.active) {
         // Near a valid obstacle, L1 owns all three body-frame command channels.
@@ -426,7 +437,14 @@ private:
       d_min_, d_pred, v_r_, tau_, current_R_, current_tier_R_, sigma_b, sigma);
 
     std_msgs::msg::Float64MultiArray state;
-    state.data = {0.0, current_R_, d_min_, 0.0, 0.0, d_front_};
+    // Preserve the existing six fields. Append L1 diagnostics for reproducible
+    // acceptance: active, side, valid returns, beta (rad), v_r, left, right.
+    state.data = {
+      0.0, current_R_, d_min_, 0.0, 0.0, d_front_,
+      policy_active ? 1.0 : 0.0, static_cast<double>(policy_side),
+      has_valid_returns_ ? 1.0 : 0.0, beta_, v_r_, d_left_, d_right_,
+      closest_x_body_, closest_y_body_,
+      has_valid_returns_ && closest_x_body_ > 0.0 ? 1.0 : 0.0};
     state_pub_->publish(state);
   }
 
@@ -441,6 +459,8 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr goal_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr heading_error_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  double closest_x_body_{0.0};
+  double closest_y_body_{0.0};
   Pose2D pose_{0.0, 0.0, 0.0};
   geometry_msgs::msg::Twist latest_goal_;
   std::vector<double> scan_;
