@@ -1,3 +1,4 @@
+#include "auv_control/lidar_returns.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -242,7 +243,6 @@ private:
     double next_d_front = scan_range_max_;
     double next_d_left = scan_range_max_;
     double next_d_right = scan_range_max_;
-    std::size_t nearest_index = 0;
     bool next_has_valid_returns = false;
     for (std::size_t i = 0; i < next_scan.size(); ++i) {
       const auto raw = msg->ranges[i];
@@ -257,7 +257,6 @@ private:
       next_has_valid_returns = true;
       if (range < next_d_min) {
         next_d_min = range;
-        nearest_index = i;
       }
       const double angle = static_cast<double>(msg->angle_min) +
         static_cast<double>(i) * msg->angle_increment;
@@ -279,6 +278,7 @@ private:
       d_right_ = next_d_right;
       has_valid_returns_ = false;
       beta_ = 0.0;
+      forward_return_ = {};
       closest_x_body_ = 0.0;
       closest_y_body_ = 0.0;
       v_r_ = 0.0;
@@ -302,6 +302,7 @@ private:
       d_right_ = scan_range_max_;
       has_valid_returns_ = false;
       beta_ = 0.0;
+      forward_return_ = {};
       closest_x_body_ = 0.0;
       closest_y_body_ = 0.0;
       v_r_ = 0.0;
@@ -309,23 +310,30 @@ private:
       return;
     }
 
-    const double beam_angle = static_cast<double>(msg->angle_min) +
-      static_cast<double>(nearest_index) * msg->angle_increment;
-    const double point_x = next_d_min * std::cos(beam_angle);
-    const double point_y = next_d_min * std::sin(beam_angle);
+    auv_control::LidarReturns returns;
     const auto & q = base_from_scan.transform.rotation;
-    const double rotate_x =
-      (1.0 - 2.0 * (q.y * q.y + q.z * q.z)) * point_x +
-      2.0 * (q.x * q.y - q.z * q.w) * point_y;
-    const double rotate_y =
-      2.0 * (q.x * q.y + q.z * q.w) * point_x +
-      (1.0 - 2.0 * (q.x * q.x + q.z * q.z)) * point_y;
-    const double point_base_x = base_from_scan.transform.translation.x + rotate_x;
-    const double point_base_y = base_from_scan.transform.translation.y + rotate_y;
-    // beta: bearing in base_link of the closest return point (not the obstacle centre); d_min stays a raw range from the lidar origin.
-    const double next_beta = std::atan2(point_base_y, point_base_x);
-    closest_x_body_ = point_base_x;
-    closest_y_body_ = point_base_y;
+    for (std::size_t i = 0; i < next_scan.size(); ++i) {
+      const double range = next_scan[i];
+      if (!std::isfinite(range)) {
+        continue;
+      }
+      const double angle = static_cast<double>(msg->angle_min) +
+        static_cast<double>(i) * msg->angle_increment;
+      const double point_x = range * std::cos(angle);
+      const double point_y = range * std::sin(angle);
+      const double x = base_from_scan.transform.translation.x +
+        (1.0 - 2.0 * (q.y * q.y + q.z * q.z)) * point_x +
+        2.0 * (q.x * q.y - q.z * q.w) * point_y;
+      const double y = base_from_scan.transform.translation.y +
+        2.0 * (q.x * q.y + q.z * q.w) * point_x +
+        (1.0 - 2.0 * (q.x * q.x + q.z * q.z)) * point_y;
+      returns.observe(range, msg->range_min, msg->range_max, x, y);
+    }
+    // Global diagnostics and the L1 candidate are selected independently.
+    const double next_beta = returns.closest.beta;
+    closest_x_body_ = returns.closest.x;
+    closest_y_body_ = returns.closest.y;
+    forward_return_ = returns.forward;
 
     if (!have_previous_valid_scan_) {
       v_r_ = 0.0;
@@ -408,7 +416,8 @@ private:
     if (have_goal_) {
       const auto policy_output = policy_->compute(
         latest_goal_.linear.x, latest_goal_.linear.y, latest_goal_.angular.z,
-        has_valid_returns_, d_min_, d_front_, d_left_, d_right_, beta_, v_r_, current_R_, closest_x_body_);
+        forward_return_.valid, forward_return_.range, d_front_, d_left_, d_right_,
+        forward_return_.beta, v_r_, current_R_);
       policy_active = policy_output.active;
       policy_side = policy_output.side;
       geometry_msgs::msg::Twist output = latest_goal_;
@@ -444,7 +453,9 @@ private:
       policy_active ? 1.0 : 0.0, static_cast<double>(policy_side),
       has_valid_returns_ ? 1.0 : 0.0, beta_, v_r_, d_left_, d_right_,
       closest_x_body_, closest_y_body_,
-      has_valid_returns_ && closest_x_body_ > 0.0 ? 1.0 : 0.0};
+      has_valid_returns_ && closest_x_body_ > 0.0 ? 1.0 : 0.0,
+      forward_return_.valid ? 1.0 : 0.0, forward_return_.range, forward_return_.beta,
+      forward_return_.x, forward_return_.y};
     state_pub_->publish(state);
   }
 
@@ -459,6 +470,7 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr goal_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr heading_error_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  auv_control::LidarReturn forward_return_;
   double closest_x_body_{0.0};
   double closest_y_body_{0.0};
   Pose2D pose_{0.0, 0.0, 0.0};

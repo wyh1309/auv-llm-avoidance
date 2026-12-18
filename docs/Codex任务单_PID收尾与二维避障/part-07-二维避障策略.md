@@ -223,7 +223,7 @@ ros2 topic echo /avoidance_state --once
 
 ```text
 # 输入：/goal_cmd_vel（机体系） /scan /odom
-# 每拍先算：d_min、d_front（±25° 扇区）、β（最近障碍的机体系方位，经 TF）、v_r
+# 每拍先算：全周 d_min、d_front（±25° 扇区）、前向候选及 v_r
 
 # v_r = -(d_min[k] - d_min[k-1]) / dt，接近为正；首帧或任一帧无有效回波时 v_r = 0。
 # 建议 clamp 到 [0, 1.0] 只作脏数据防护；两处消费端已有上界，不作为判据。
@@ -234,25 +234,26 @@ k_stop = clamp((d_front - 0.25) / 0.10, 0, 1)
 v_par  = v_par * k_stop
 
 # 2 横向：斥力的侧向投影，次要通道
-#    [·]+ 必须在最内层：d_min >= d0 时斥力为零，不能变成朝障碍推
-v_perp = clamp(+k_r * max(0, 1/d_min - 1/d0) * (1 + max(0,v_r)/v_ref) * side, ±v_y_max)
+#    [·]+ 必须在最内层：forward_range >= d0 时斥力为零
+v_perp = clamp(+k_r * max(0, 1/forward_range - 1/d0) * (1 + max(0,v_r)/v_ref) * side, ±v_y_max)
 # side 是规避方向（+1 左/+y/+wz），不是障碍所在侧。
 
 # 3 转向：主要通道
-wz     = sat(-k_psi * β + tie_break, +/- wz_max)
+wz     = sat(-k_psi * forward_beta + tie_break, +/- wz_max)
 # side 状态机（统一处理方向选择与死区滞回）
 有效回波 = 有限且落在 [range_min, range_max]；Infinity、NaN、超量程都不参与。
 # d_min 保持全周、雷达原点的原始最小量程，仍用于诊断和风险 R。
-forward_relevant = has_valid_returns && x_closest > 0.0
-active = forward_relevant && d_min < d0
+# 对每个有效回波应用到 base_link 的 TF；在 x_body > 0 的整个前半平面中
+# 按原始雷达量程选最小值，并保存同一束回波的 forward_range、x/y 和 forward_beta。
+active = has_forward_return && forward_range < d0
 inactive:
     完整透传 goal；重置 side 的已初始化状态，下次激活重新选择。
-    后方最近点仍记录到 d_min，但不接管输出，也不更新 side。
+    后方最近点仍记录到 d_min，但既不接管输出，也不遮蔽前方候选。
 active 首次进入:
-    |β| >= 5° 时 side = -sign(β)。
+    |forward_beta| >= 5° 时 side = -sign(forward_beta)。
     死区内选择更干净的左右扇区，差值 < 0.01 时默认左。
 active 持续期间:
-    不再按 β 符号覆盖 side。
+    不再按 forward_beta 符号覆盖 side。
     仅当 d_other > d_this + side_hysteresis 时翻转。
 # 后方回波的 ±π 表示跳变不会触发 side 翻转。
 # active 输出仍为绝对三轴命令，禁止与 goal wz 相加。
@@ -261,7 +262,7 @@ active 持续期间:
 # 扇区内有效回波的最小值；扇区内无有效回波时，仅为这项左右比较取 range_max。
 ```
 
-- **正部截断与无回波透传**：`max(0, 1/d_min − 1/d0)` 保证 `d_min ≥ d0` 时斥力为零；无有效回波或距离达到 `d0` 时走状态机透传，不从 `d_min=10 m` 哨兵值推算障碍方位。
+- **正部截断与无前向回波透传**：无前向有效回波或 `forward_range ≥ d0` 时透传，不用哨兵值推算方位。原有 `closest_*` 和 `forward_relevant` 诊断仍描述全周最近点；新增 `has_forward_return`、`forward_range`、`forward_beta` 和相应的 `base_link` x/y 描述 L1 候选。
 
 - `d_front` 取前向扇区 ±25° 内的最小距离，**不用全局 `d_min`**：走廊里最近的是墙（0.4 m），用全局会误停；±25° 在走廊里读到的是 `0.4/sin25°=0.95 m`，不会触发。
 - `v_slow` 这个下限只在 `d_front ≥ 0.35 m` 时成立，低于它按 `k_stop` 线性收到 0。
@@ -320,9 +321,9 @@ goal_commander -> /goal_cmd_vel -> auv_local_avoider (L1 + 门控) -> /cmd_vel -
 
 **启动断言（第 2 步）**：节点启动时要求 `/scan` 的 `ranges.size() == 360`、`|angle_increment − π/180| < 1e-6`、`|angle_min + π| < 1e-6`；任一不满足即拒绝启动。
 
-- 斥力为 `k_r * max(0, 1/d_min − 1/d0)`，`d_min < d0` 时生效，侧向符号由下方统一状态机给出的规避方向 `side` 决定；
+- 斥力为 `k_r * max(0, 1/forward_range − 1/d0)`，仅在前向候选有效且 `forward_range < d0` 时生效，侧向符号由规避方向 `side` 决定；
 - 接近速度项：乘 `(1 + max(0, v_r)/v_ref)`，迎面提前加大、远离减弱，不单独成项；
-- 转向连续项为 `sat(-k_psi·β, ±wz_max)`；`side` 的 5° 死区、左右净空选择与 0.10 m 滞回统一按上方状态机处理；
+- 转向连续项为 `sat(-k_psi·forward_beta, ±wz_max)`；`side` 的 5° 死区、左右净空选择与 0.10 m 滞回统一按上方状态机处理；
 - **没有引力项、没有 GNRON、没有 `distance_to_goal` 依赖**。
 
 **参数取值（2026-12-11 定，用户可改）**：`k_r = 0.15 m²/s`（解析推导：令 `d=0.69 m`、`d0=1.3 m`、`v_r=0` 时 `v_perp` 恰为 `v_y_max=0.10`，即 `0.10/(1/0.69−1/1.3)=0.147`，取 0.15）、`d0 = 1.3 m`（取 `d_safe`，让 L1 与 R 在同一距离开始动作）、`k_psi = 0.5 s⁻¹`（30° 方位给 0.26 rad/s）、`wz_min_turn = 0.1 rad/s`（人工给定，无解析依据）。`k_a` 与 GNRON 缩放指数随引力项一并取消。

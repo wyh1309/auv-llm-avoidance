@@ -33,11 +33,10 @@ public:
 
   Output compute(
     double goal_vx, double goal_vy, double goal_wz,
-    bool has_valid_returns, double d_min, double d_front,
-    double d_left, double d_right, double beta, double v_r, double R,
-    double closest_x_body)
+    bool has_forward_return, double forward_range, double d_front,
+    double d_left, double d_right, double beta, double v_r, double R)
   {
-    const bool active = has_valid_returns && closest_x_body > 0.0 && d_min < d0_;
+    const bool active = has_forward_return && forward_range < d0_;
     if (!active) {
       // Every new activation chooses its initial side again. Rear returns never update it.
       side_initialized_ = false;
@@ -45,7 +44,7 @@ public:
     }
 
     update_side(beta, d_left, d_right);
-    const double approach = std::max(0.0, 1.0 / d_min - 1.0 / d0_);
+    const double approach = std::max(0.0, 1.0 / forward_range - 1.0 / d0_);
     const double v_perp = clamp(
       k_r_ * approach * (1.0 + std::max(0.0, v_r) / v_ref_) * side_, v_y_max_);
     // Apply the speed floor BEFORE k_stop, exactly as specified by T12.
